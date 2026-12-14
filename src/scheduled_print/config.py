@@ -143,11 +143,18 @@ class CalendarFeedConfig(BaseModel):
         return self
 
 
+class WebConfig(BaseModel):
+    host: str = "0.0.0.0"
+    port: int = Field(default=8080, ge=1, le=65535)
+    db_path: str | None = None
+
+
 class AppConfig(BaseModel):
     timezone: str = "America/Los_Angeles"
     schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
     printer: PrinterConfig = Field(default_factory=PrinterConfig)
     page: PageConfig = Field(default_factory=PageConfig)
+    web: WebConfig = Field(default_factory=WebConfig)
     calendars: list[CalendarFeedConfig] = Field(default_factory=list)
 
     @field_validator("timezone")
@@ -225,5 +232,44 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         expanded.setdefault("printer", {})["uri"] = os.environ["PRINTER_URI"]
     if os.environ.get("CRON_SCHEDULE"):
         expanded.setdefault("schedule", {})["cron"] = os.environ["CRON_SCHEDULE"]
+    if os.environ.get("WEB_HOST"):
+        expanded.setdefault("web", {})["host"] = os.environ["WEB_HOST"]
+    if os.environ.get("WEB_PORT"):
+        expanded.setdefault("web", {})["port"] = int(os.environ["WEB_PORT"])
 
     return AppConfig.model_validate(expanded)
+
+
+def mask_url_secret(url: str | None) -> str | None:
+    """Redact private tokens/paths from ICS URLs for safe read-only display."""
+    if not url:
+        return url
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    path_segments = [seg for seg in parts.path.split("/") if seg]
+    if len(path_segments) <= 1:
+        masked_path = parts.path
+    else:
+        masked_segments: list[str] = []
+        for idx, seg in enumerate(path_segments):
+            # Keep the first segment and filename (e.g. basic.ics), redact middle tokens
+            if idx == 0 or (idx == len(path_segments) - 1 and seg.endswith(".ics")):
+                masked_segments.append(seg)
+            elif len(seg) > 8:
+                masked_segments.append(f"{seg[:4]}••••{seg[-2:]}")
+            else:
+                masked_segments.append("••••")
+        masked_path = "/" + "/".join(masked_segments)
+    query_part = "?••••" if parts.query else ""
+    return f"{parts.scheme}://{parts.netloc}{masked_path}{query_part}"
+
+
+def save_config(config: AppConfig, config_path: str | Path) -> Path:
+    """Persist validated AppConfig back to YAML."""
+    resolved = Path(config_path)
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    payload = config.model_dump(mode="json", exclude_none=True)
+    yaml_text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
+    resolved.write_text(yaml_text, encoding="utf-8")
+    return resolved

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -13,9 +14,11 @@ from scheduled_print.calendar_client import build_month_digest
 from scheduled_print.config import (
     AppConfig,
     CalendarFeedConfig,
+    PageConfig,
     load_config,
     resolve_target_month,
 )
+from scheduled_print.history import JobHistoryStore, resolve_db_path
 from scheduled_print.ipp_client import IPPClient, negotiate_document_format
 from scheduled_print.renderer import convert_pdf_to_jpeg, render_html, render_pdf
 from scheduled_print.scheduler import execute_monthly_print, run_daemon
@@ -65,8 +68,35 @@ def _load_or_demo_config(config_path: str | None, demo: bool) -> AppConfig:
             )
         except FileNotFoundError:
             pass
-        return AppConfig(calendars=calendars)
+        return AppConfig(
+            page=PageConfig(archive_dir="output"),
+            calendars=calendars,
+        )
     return load_config(config_path)
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from scheduled_print.web import create_app
+
+    config = _load_or_demo_config(args.config, demo=args.demo)
+    resolved_config_path: Path | None = None
+    if not args.demo:
+        resolved_config_path = Path(
+            args.config or os.environ.get("SCHEDULED_PRINT_CONFIG", "config.yaml")
+        )
+
+    host = args.host or config.web.host
+    port = args.port or config.web.port
+
+    app = create_app(
+        config=config,
+        config_path=resolved_config_path,
+        start_scheduler=not args.no_scheduler,
+    )
+    uvicorn.run(app, host=host, port=port, log_level="debug" if args.verbose else "info")
+    return 0
 
 
 def _cmd_daemon(args: argparse.Namespace) -> int:
@@ -77,14 +107,20 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     config = _load_or_demo_config(args.config, demo=args.demo)
+    archive_dir = args.save_dir if args.save_dir is not None else config.page.archive_dir
+    history = JobHistoryStore(resolve_db_path(config.web.db_path, archive_dir))
     outcome = execute_monthly_print(
         config=config,
         month_override=args.month,
         dry_run=args.dry_run,
         archive_dir_override=args.save_dir,
+        trigger="cli",
+        history=history,
     )
     if outcome.archived_path:
         print(f"Archived PDF: {outcome.archived_path}")
+    elif outcome.html_path:
+        print(f"Archived HTML: {outcome.html_path}")
     if outcome.print_result:
         r = outcome.print_result
         print(
@@ -236,7 +272,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_daemon = sub.add_parser("daemon", help="Run the monthly cron scheduler (default in Docker)")
+    p_serve = sub.add_parser(
+        "serve",
+        help="Start the Web UI dashboard alongside the monthly cron scheduler (default in Docker)",
+    )
+    p_serve.add_argument("--host", default=None, help="Bind host (default from config or 0.0.0.0)")
+    p_serve.add_argument("--port", type=int, default=None, help="Bind port (default from config or 8080)")
+    p_serve.add_argument("--demo", action="store_true", help="Run with bundled sample calendars instead of config.yaml")
+    p_serve.add_argument("--no-scheduler", action="store_true", help="Serve Web UI only without starting background cron")
+    p_serve.set_defaults(func=_cmd_serve)
+
+    p_daemon = sub.add_parser("daemon", help="Run the headless monthly cron scheduler without Web UI")
     p_daemon.set_defaults(func=_cmd_daemon)
 
     p_run = sub.add_parser("run", help="Immediately generate and print the monthly page")

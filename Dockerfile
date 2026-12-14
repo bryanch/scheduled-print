@@ -42,5 +42,6 @@ RUN pip install --no-cache-dir ".[dev]" && pytest -v
 
 # Final lightweight runtime stage (default)
 FROM base AS runtime
+EXPOSE 8080
 VOLUME ["/config", "/data/output"]
-CMD ["scheduled-print", "daemon"]
+CMD ["scheduled-print", "serve"]

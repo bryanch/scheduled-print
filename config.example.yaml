@@ -61,8 +61,15 @@ page:
   max_highlights: 6
   # Max items in the "Last Month in Review" recap section
   max_recap_events: 18
-  # Optional folder inside the container to archive generated PDFs each month
+  # Optional folder inside the container to archive generated PDFs & history DB
   archive_dir: "/data/output"
+
+web:
+  # Built-in Web UI for job history, live preview, config editing, and manual print
+  host: "0.0.0.0"
+  port: 8080
+  # Optional explicit SQLite path (defaults to <archive_dir>/history.db)
+  # db_path: "/data/output/history.db"
 
 # ==============================================================================
 # Calendar ICS Feeds

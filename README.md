@@ -21,6 +21,7 @@ Every printed US Letter (or A4) sheet fits cleanly onto **one single page**:
   3. `image/jpeg` (300 DPI JPEG via Poppler)
 - **Full ICS / iCal Support** — Supports multiple `https://`, `http://`, `webcal://`, or local `.ics` feeds, expanding recurring events (`RRULE`, `EXDATE`, `RECURRENCE-ID`) in your local timezone.
 - **Resilient for Home Printers** — Automatically retries if your printer is asleep or temporarily unreachable, archives each month's PDF to `./output/`, and continues printing even if one calendar feed is temporarily offline.
+- **Built-In Web UI (`http://<NAS_IP>:8080`)** — Inspect past job history (with downloadable PDF/HTML archives), check live printer status & ink levels, preview upcoming pages in your browser, view/edit `config.yaml` with instant validation & live scheduler reload, and manually trigger a print or dry-run on demand.
 - **NAS-Ready Multi-Arch Docker** — Built on `python:3.12-slim-bookworm` (works on both `amd64` and `arm64` NAS systems like Synology, QNAP, TrueNAS, Unraid, and Raspberry Pi).
 
 ---
@@ -80,14 +81,16 @@ Open `./output/preview.pdf` on your computer or phone to inspect the layout!
 docker compose run --rm scheduled-print scheduled-print run
 ```
 
-### 6. Start the monthly cron daemon
+### 6. Start the Web UI + monthly cron scheduler
 
 ```bash
 docker compose up -d
 docker compose logs -f
 ```
 
-By default, the container schedules a print at **9:00 AM on the 1st of every month** (`cron: "0 9 1 * *"`), logs the exact next scheduled run time, and sleeps cleanly until then.
+Open **`http://<NAS_IP>:8080`** in your browser to view the dashboard, past job history, live page preview, printer/ink status, and configuration — or click **Print Now** / **Dry Run** anytime.
+
+By default, the container also runs the monthly cron scheduler in the background at **9:00 AM on the 1st of every month** (`cron: "0 9 1 * *"`). If you want the headless scheduler without the Web UI, override the command with `scheduled-print daemon`.
 
 ---
 
@@ -130,7 +133,8 @@ docker compose -f /volume1/docker/scheduled-print/docker-compose.yml run --rm sc
 
 | Command | Description |
 | --- | --- |
-| `scheduled-print daemon` | Start the built-in monthly cron scheduler (default Docker command) |
+| `scheduled-print serve [--host 0.0.0.0] [--port 8080] [--demo]` | Start the Web UI dashboard + background monthly cron scheduler (default Docker command) |
+| `scheduled-print daemon` | Start the headless monthly cron scheduler without the Web UI |
 | `scheduled-print run [--month YYYY-MM] [--dry-run] [--demo]` | Generate and print the monthly page immediately |
 | `scheduled-print preview [-o FILE] [-f pdf\|html\|jpeg] [--month YYYY-MM] [--demo]` | Render a local preview without printing |
 | `scheduled-print check-printer [--uri URI]` | Query printer capabilities, supported formats, and ink levels via IPP |

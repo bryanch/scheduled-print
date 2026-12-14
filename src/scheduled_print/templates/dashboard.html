@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>scheduled-print — NAS Print Control</title>
+  <style>
+    :root {
+      --c: #00AEEF;
+      --m: #EC008C;
+      --y: #E6B800;
+      --k: #111827;
+      --bg: #F3F5F8;
+      --card: #FFFFFF;
+      --border: #E2E8F0;
+      --text: #111827;
+      --muted: #64748B;
+      --green: #059669;
+      --green-bg: #ECFDF5;
+      --red: #DC2626;
+      --red-bg: #FEF2F2;
+      --blue: #0284C7;
+      --blue-bg: #F0F9FF;
+      --amber: #B45309;
+      --amber-bg: #FFFBEB;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .cmyk-bar {
+      height: 5px;
+      width: 100%;
+      background: linear-gradient(90deg, var(--c) 0% 25%, var(--m) 25% 50%, #FFD500 50% 75%, var(--k) 75% 100%);
+    }
+
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-dots {
+      display: grid;
+      grid-template-columns: repeat(2, 9px);
+      gap: 3px;
+    }
+
+    .brand-dots span {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-ver {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--bg);
+      padding: 2px 7px;
+      border-radius: 99px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 10px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: var(--shadow);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--green-bg);
+      color: var(--green);
+    }
+
+    .status-badge.running {
+      background: var(--blue-bg);
+      color: var(--blue);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status-badge.running .pulse-dot {
+      animation: pulse 1.1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 22px 20px 48px;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-word;
+    }
+
+    /* Action Bar */
+    .action-card {
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .action-left h2 {
+      font-size: 15px;
+      font-weight: 800;
+      margin-bottom: 2px;
+    }
+
+    .action-left p {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .action-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    input[type="month"], select {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      color: var(--text);
+      background: #FFFFFF;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 15px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-decoration: none;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--k);
+      color: #FFFFFF;
+    }
+    .btn-primary:hover:not(:disabled) { background: #1F2937; }
+
+    .btn-accent {
+      background: var(--m);
+      color: #FFFFFF;
+    }
+    .btn-accent:hover:not(:disabled) { background: #C80076; }
+
+    .btn-secondary {
+      background: #FFFFFF;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover:not(:disabled) { background: #F8FAFC; border-color: #CBD5E1; }
+
+    .btn-sm {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 6px;
+    }
+
+    /* Section Header */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .section-head h2 {
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    /* Printer Check Drawer */
+    .printer-detail {
+      margin-bottom: 20px;
+      display: none;
+    }
+    .printer-detail.visible { display: block; }
+
+    .marker-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .marker-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #F8FAFC;
+    }
+
+    .marker-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .bar-track {
+      height: 8px;
+      border-radius: 99px;
+      background: #E2E8F0;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--c);
+    }
+
+    /* History Table */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 11px 12px;
+      border-bottom: 1px solid #F1F5F9;
+      vertical-align: middle;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: capitalize;
+      white-space: nowrap;
+    }
+
+    .pill-success { background: var(--green-bg); color: var(--green); }
+    .pill-dry_run { background: var(--blue-bg); color: var(--blue); }
+    .pill-running { background: var(--amber-bg); color: var(--amber); }
+    .pill-failed { background: var(--red-bg); color: var(--red); }
+    .pill-neutral { background: #F1F5F9; color: #334155; }
+
+    .job-note {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--red);
+      max-width: 420px;
+      word-break: break-word;
+    }
+
+    .job-warn {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--amber);
+      max-width: 420px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    /* Preview Tab */
+    .preview-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .preview-stage {
+      background: #CBD5E1;
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      overflow-x: auto;
+    }
+
+    .preview-frame {
+      width: 816px;
+      height: 1056px;
+      border: none;
+      background: #FFFFFF;
+      border-radius: 4px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+    }
+
+    /* Config Tab */
+    .config-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 820px) {
+      .config-grid { grid-template-columns: 1fr; }
+    }
+
+    .kv-list {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      gap: 7px 12px;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+
+    .kv-key { color: var(--muted); font-weight: 600; }
+    .kv-val { font-weight: 600; word-break: break-all; }
+
+    .feed-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 0;
+      border-bottom: 1px solid #F1F5F9;
+      font-size: 13px;
+    }
+    .feed-row:last-child { border-bottom: none; }
+
+    .feed-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 7px;
+      vertical-align: -1px;
+    }
+
+    .yaml-editor {
+      width: 100%;
+      min-height: 360px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: 12.5px;
+      line-height: 1.55;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0F172A;
+      color: #E2E8F0;
+      resize: vertical;
+      tab-size: 2;
+    }
+
+    .alert {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .alert.visible { display: block; }
+    .alert-error { background: var(--red-bg); color: var(--red); border: 1px solid #FECACA; }
+    .alert-success { background: var(--green-bg); color: var(--green); border: 1px solid #A7F3D0; }
+    .alert-info { background: var(--blue-bg); color: var(--blue); border: 1px solid #BAE6FD; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--k);
+      color: #FFFFFF;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 50;
+      max-width: 420px;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="cmyk-bar"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-dots" aria-hidden="true">
+          <span style="background: var(--c);"></span>
+          <span style="background: var(--m);"></span>
+          <span style="background: #FFD500;"></span>
+          <span style="background: var(--k);"></span>
+        </div>
+        <h1>scheduled-print</h1>
+        <span class="brand-ver">v{{ version }}</span>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="dashboard">Dashboard &amp; History</button>
+        <button class="tab-btn" data-tab="preview">Live Preview</button>
+        <button class="tab-btn" data-tab="config">Configuration</button>
+      </nav>
+
+      <div id="global-status" class="status-badge">
+        <span class="pulse-dot"></span>
+        <span id="global-status-text">Scheduler Active</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: DASHBOARD & JOB HISTORY -->
+    <section id="tab-dashboard" class="panel active">
+      <div class="kpi-grid">
+        <div class="card">
+          <div class="kpi-label">Next Scheduled Print</div>
+          <div class="kpi-value" id="kpi-next-in">—</div>
+          <div class="kpi-sub" id="kpi-next-label">Loading schedule…</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Printer</div>
+          <div class="kpi-value" id="kpi-printer-state" style="font-size: 17px;">Not Checked</div>
+          <div class="kpi-sub" id="kpi-printer-uri">—</div>
+          <div style="margin-top: 8px;">
+            <button id="btn-check-printer" class="btn btn-secondary btn-sm">Check Printer &amp; Ink</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Last Run</div>
+          <div class="kpi-value" id="kpi-last-status">No runs yet</div>
+          <div class="kpi-sub" id="kpi-last-meta">Run a Dry Run or Print Now below</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Calendars</div>
+          <div class="kpi-value" id="kpi-cal-count">—</div>
+          <div class="kpi-sub" id="kpi-cal-names">Loading feeds…</div>
+        </div>
+      </div>
+
+      <!-- Printer Diagnostics Drawer (shown after Check Printer) -->
+      <div id="printer-detail" class="card printer-detail">
+        <div class="section-head">
+          <h2>Printer Diagnostics (IPP)</h2>
+          <button id="btn-close-printer" class="btn btn-secondary btn-sm">Hide</button>
+        </div>
+        <div id="printer-detail-body"></div>
+      </div>
+
+      <!-- Manual Print Trigger Card -->
+      <div class="card action-card">
+        <div class="action-left">
+          <h2>Manual Print Control</h2>
+          <p>Generate the monthly digest on demand, dry-run without ink, or inspect a live preview first.</p>
+        </div>
+        <div class="action-controls">
+          <label style="font-size: 12px; font-weight: 700; color: var(--muted);">
+            Month
+            <input id="run-month" type="month" style="margin-left: 6px;" />
+          </label>
+          <button id="btn-dry-run" class="btn btn-secondary">Dry Run (Archive Only)</button>
+          <button id="btn-print-now" class="btn btn-accent">Print Now</button>
+        </div>
+      </div>
+
+      <!-- Job History Table -->
+      <div class="card">
+        <div class="section-head">
+          <h2>Past Job History (<span id="jobs-total">0</span>)</h2>
+          <button id="btn-refresh-jobs" class="btn btn-secondary btn-sm">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Timestamp</th>
+                <th>Month</th>
+                <th>Trigger</th>
+                <th>Status</th>
+                <th>Events</th>
+                <th>Output</th>
+                <th>Artifacts</th>
+              </tr>
+            </thead>
+            <tbody id="jobs-tbody">
+              <tr><td colspan="8" class="empty-state">Loading job history…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LIVE PREVIEW -->
+    <section id="tab-preview" class="panel">
+      <div class="card">
+        <div class="preview-toolbar">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <strong style="font-size: 15px;">Live Digest Preview</strong>
+            <input id="preview-month" type="month" />
+            <button id="btn-load-preview" class="btn btn-secondary btn-sm">Reload Preview</button>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <a id="link-preview-html" href="/api/preview/html" target="_blank" class="btn btn-secondary btn-sm">Open HTML Tab</a>
+            <a id="link-preview-pdf" href="/api/preview/pdf" target="_blank" class="btn btn-secondary btn-sm">Open PDF</a>
+            <button id="btn-preview-print" class="btn btn-accent btn-sm">Print This Month</button>
+          </div>
+        </div>
+        <div class="preview-stage">
+          <iframe id="preview-frame" class="preview-frame" title="Monthly Digest Preview"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CONFIGURATION -->
+    <section id="tab-config" class="panel">
+      <div class="config-grid">
+        <div class="card">
+          <h2 style="font-size: 15px; font-weight: 800;">Schedule &amp; Timezone</h2>
+          <div class="kv-list" id="cfg-schedule-kv"></div>
+        </div>
+
+        <div class="card">
+          <h2 style="font-size: 15px; font-weight: 800;">Printer &amp; Page Layout</h2>
+          <div class="kv-list" id="cfg-printer-kv"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="section-head">
+          <h2>Configured Calendar Feeds</h2>
+          <button id="btn-check-calendars" class="btn btn-secondary btn-sm">Test All Feeds Now</button>
+        </div>
+        <div id="cfg-feeds-list"></div>
+        <div id="cal-check-result" style="margin-top: 12px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <div>
+            <h2>Edit <code>config.yaml</code></h2>
+            <p id="cfg-edit-hint" style="font-size: 12.5px; color: var(--muted); margin-top: 2px;">
+              Edits are validated before saving and automatically reload the live cron scheduler.
+            </p>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button id="btn-reload-yaml" class="btn btn-secondary btn-sm">Revert</button>
+            <button id="btn-save-yaml" class="btn btn-primary btn-sm">Validate &amp; Save</button>
+          </div>
+        </div>
+        <div id="cfg-alert" class="alert"></div>
+        <textarea id="yaml-editor" class="yaml-editor" spellcheck="false"></textarea>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const state = {
+      status: null,
+      pollTimer: null,
+      previewLoaded: false,
+      configLoaded: false,
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove("show"), 3500);
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement("div");
+      div.textContent = str == null ? "" : String(str);
+      return div.innerHTML;
+    }
+
+    function formatBytes(n) {
+      if (!n) return "—";
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return "—";
+      try {
+        return new Date(iso).toLocaleString(undefined, {
+          month: "short", day: "numeric", year: "numeric",
+          hour: "numeric", minute: "2-digit"
+        });
+      } catch {
+        return iso;
+      }
+    }
+
+    function triggerLabel(t) {
+      return {
+        scheduled: "Scheduled",
+        manual: "Manual",
+        manual_dry_run: "Manual Dry Run",
+        startup: "Startup",
+        cli: "CLI",
+      }[t] || t;
+    }
+
+    function statusLabel(s) {
+      return {
+        success: "Printed",
+        dry_run: "Dry Run",
+        running: "Running…",
+        failed: "Failed",
+      }[s] || s;
+    }
+
+    async function fetchJson(url, opts = {}) {
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `Request failed (${res.status})`);
+      }
+      return data;
+    }
+
+    async function loadStatus() {
+      const data = await fetchJson("/api/status");
+      state.status = data;
+
+      // Global badge
+      const badge = document.getElementById("global-status");
+      const badgeText = document.getElementById("global-status-text");
+      if (data.is_running) {
+        badge.classList.add("running");
+        badgeText.textContent = `Running Job #${data.active_job_id || ""}`;
+      } else {
+        badge.classList.remove("running");
+        badgeText.textContent = "Scheduler Active";
+      }
+
+      document.getElementById("btn-print-now").disabled = data.is_running;
+      document.getElementById("btn-dry-run").disabled = data.is_running;
+
+      // Default month pickers if empty
+      const runMonth = document.getElementById("run-month");
+      const prevMonth = document.getElementById("preview-month");
+      if (!runMonth.value) runMonth.value = data.default_target_month;
+      if (!prevMonth.value) prevMonth.value = data.default_target_month;
+
+      // KPIs
+      document.getElementById("kpi-next-in").textContent = `In ${data.next_run_in}`;
+      document.getElementById("kpi-next-label").textContent = `${data.next_run_label} (${data.cron})`;
+      document.getElementById("kpi-printer-uri").textContent = data.config.printer.name || data.config.printer.uri;
+
+      if (data.last_job) {
+        document.getElementById("kpi-last-status").textContent = statusLabel(data.last_job.status);
+        document.getElementById("kpi-last-meta").textContent =
+          `${data.last_job.target_month_label} • ${formatTime(data.last_job.started_at)}`;
+      } else {
+        document.getElementById("kpi-last-status").textContent = "No runs yet";
+        document.getElementById("kpi-last-meta").textContent = "Trigger a Dry Run or Print Now below";
+      }
+
+      const cals = data.config.calendars || [];
+      document.getElementById("kpi-cal-count").textContent = `${cals.length} ${cals.length === 1 ? "Feed" : "Feeds"}`;
+      document.getElementById("kpi-cal-names").innerHTML = cals.length
+        ? cals.map(c => `<span style="margin-right:8px;"><span class="feed-dot" style="background:${escapeHtml(c.color)}"></span>${escapeHtml(c.name)}</span>`).join("")
+        : "No calendars configured";
+
+      renderConfigSummary(data);
+
+      // Keep polling quickly while a job is running
+      if (data.is_running && !state.pollTimer) {
+        state.pollTimer = setInterval(async () => {
+          await Promise.all([loadStatus(), loadJobs()]);
+        }, 2000);
+      } else if (!data.is_running && state.pollTimer) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+      }
+    }
+
+    async function loadJobs() {
+      const data = await fetchJson("/api/jobs?limit=50");
+      document.getElementById("jobs-total").textContent = data.total;
+      const tbody = document.getElementById("jobs-tbody");
+
+      if (!data.jobs.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No print jobs recorded yet. Click <strong>Dry Run</strong> or <strong>Print Now</strong> above to test!</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = data.jobs.map(job => {
+        const errHtml = job.error_message
+          ? `<div class="job-note">${escapeHtml(job.error_message)}</div>`
+          : "";
+        const warnHtml = (job.warnings && job.warnings.length)
+          ? `<div class="job-warn">${escapeHtml(job.warnings.join(" | "))}</div>`
+          : "";
+        const htmlBtn = job.has_html
+          ? `<a href="/api/jobs/${job.id}/html" target="_blank" class="btn btn-secondary btn-sm">HTML</a>`
+          : "";
+        const pdfBtn = job.has_pdf
+          ? `<a href="/api/jobs/${job.id}/pdf" target="_blank" class="btn btn-secondary btn-sm">PDF</a>`
+          : "";
+        const formatMeta = job.document_format
+          ? `${escapeHtml(job.document_format)}<div style="font-size:11px;color:var(--muted)">${formatBytes(job.bytes_sent)}${job.ipp_job_id != null ? ` • IPP #${job.ipp_job_id}` : ""}</div>`
+          : "—";
+
+        return `
+          <tr>
+            <td><strong>#${job.id}</strong></td>
+            <td>${escapeHtml(formatTime(job.started_at))}</td>
+            <td><strong>${escapeHtml(job.target_month_label)}</strong></td>
+            <td><span class="pill pill-neutral">${escapeHtml(triggerLabel(job.trigger))}</span></td>
+            <td>
+              <span class="pill pill-${escapeHtml(job.status)}">${escapeHtml(statusLabel(job.status))}</span>
+              ${errHtml}${warnHtml}
+            </td>
+            <td>${job.events_upcoming} up / ${job.events_recap} recap</td>
+            <td>${formatMeta}</td>
+            <td style="white-space:nowrap;display:flex;gap:6px;">${htmlBtn}${pdfBtn || (!htmlBtn ? "—" : "")}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function triggerJob(dryRun, monthValue) {
+      if (!dryRun) {
+        const ok = confirm(`Send the ${monthValue || "upcoming"} monthly digest to your printer now?`);
+        if (!ok) return;
+      }
+      try {
+        const res = await fetchJson("/api/jobs/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ month: monthValue || null, dry_run: dryRun }),
+        });
+        showToast(dryRun ? `Started dry run (Job #${res.job_id})` : `Print job #${res.job_id} queued!`);
+        await Promise.all([loadStatus(), loadJobs()]);
+      } catch (err) {
+        showToast(`Error: ${err.message}`);
+      }
+    }
+
+    async function checkPrinter() {
+      const btn = document.getElementById("btn-check-printer");
+      btn.disabled = true;
+      btn.textContent = "Checking…";
+      try {
+        const data = await fetchJson("/api/printer/check");
+        const drawer = document.getElementById("printer-detail");
+        const body = document.getElementById("printer-detail-body");
+        drawer.classList.add("visible");
+
+        if (!data.reachable) {
+          document.getElementById("kpi-printer-state").textContent = "Unreachable";
+          body.innerHTML = `<div class="alert alert-error visible">Could not reach <code>${escapeHtml(data.uri)}</code>: ${escapeHtml(data.error)}</div>`;
+          return;
+        }
+
+        document.getElementById("kpi-printer-state").textContent =
+          (data.state || "online").replace(/^./, c => c.toUpperCase());
+        document.getElementById("kpi-printer-uri").textContent =
+          data.make_and_model || data.name || data.uri;
+
+        const markersHtml = (data.markers && data.markers.length)
+          ? `<div class="marker-grid">${data.markers.map(m => {
+              const pct = (m.level != null && m.level >= 0) ? Math.min(100, m.level) : null;
+              const barColor = (m.color && m.color.startsWith("#")) ? m.color.slice(0, 7) : "var(--c)";
+              return `
+                <div class="marker-card">
+                  <div class="marker-top">
+                    <span>${escapeHtml(m.name)}</span>
+                    <span>${pct !== null ? pct + "%" : "Unknown"}</span>
+                  </div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${pct ?? 0}%;background:${escapeHtml(barColor)};"></div></div>
+                </div>`;
+            }).join("")}</div>`
+          : `<p style="font-size:12.5px;color:var(--muted);margin-top:8px;">Printer does not report ink levels over IPP.</p>`;
+
+        body.innerHTML = `
+          <div class="kv-list">
+            <div class="kv-key">Make &amp; Model</div><div class="kv-val">${escapeHtml(data.make_and_model || data.name || "Unknown")}</div>
+            <div class="kv-key">State</div><div class="kv-val">${escapeHtml(data.state)} (${escapeHtml((data.state_reasons || []).join(", ") || "none")})</div>
+            <div class="kv-key">Color Support</div><div class="kv-val">${data.color_supported ? "Yes" : "Unknown / No"}</div>
+            <div class="kv-key">Selected Format</div><div class="kv-val"><code>${escapeHtml(data.selected_format)}</code> (supported: ${escapeHtml((data.document_formats || []).join(", "))})</div>
+          </div>
+          ${markersHtml}
+        `;
+      } catch (err) {
+        showToast(`Printer check failed: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Check Printer & Ink";
+      }
+    }
+
+    function loadPreview() {
+      const month = document.getElementById("preview-month").value;
+      const qs = month ? `?month=${encodeURIComponent(month)}&t=${Date.now()}` : `?t=${Date.now()}`;
+      document.getElementById("preview-frame").src = `/api/preview/html${qs}`;
+      document.getElementById("link-preview-html").href = `/api/preview/html${qs}`;
+      document.getElementById("link-preview-pdf").href = `/api/preview/pdf${qs}`;
+      state.previewLoaded = true;
+    }
+
+    function renderConfigSummary(statusData) {
+      const cfg = statusData.config;
+      document.getElementById("cfg-schedule-kv").innerHTML = `
+        <div class="kv-key">Cron Schedule</div><div class="kv-val"><code>${escapeHtml(cfg.schedule.cron)}</code></div>
+        <div class="kv-key">Timezone</div><div class="kv-val">${escapeHtml(cfg.timezone)}</div>
+        <div class="kv-key">Target Month</div><div class="kv-val">${escapeHtml(cfg.schedule.target_month)}</div>
+        <div class="kv-key">Run on Startup</div><div class="kv-val">${cfg.schedule.run_on_startup ? "Yes" : "No"}</div>
+        <div class="kv-key">Retries</div><div class="kv-val">${cfg.schedule.retry_attempts} attempts (every ${cfg.schedule.retry_delay_minutes}m)</div>
+      `;
+
+      document.getElementById("cfg-printer-kv").innerHTML = `
+        <div class="kv-key">Printer URI</div><div class="kv-val"><code>${escapeHtml(cfg.printer.uri)}</code></div>
+        <div class="kv-key">Format / Color</div><div class="kv-val">${escapeHtml(cfg.printer.document_format)} / ${escapeHtml(cfg.printer.color_mode)}</div>
+        <div class="kv-key">Paper &amp; Week</div><div class="kv-val">${escapeHtml(cfg.page.paper_size.toUpperCase())} • Week starts ${escapeHtml(cfg.page.week_start)}</div>
+        <div class="kv-key">CMYK Nozzle Bar</div><div class="kv-val">${cfg.page.include_cmyk_bar ? "Enabled" : "Disabled"}</div>
+        <div class="kv-key">Archive Folder</div><div class="kv-val"><code>${escapeHtml(cfg.page.archive_dir || "Disabled")}</code></div>
+      `;
+
+      const feedsEl = document.getElementById("cfg-feeds-list");
+      feedsEl.innerHTML = cfg.calendars.length
+        ? cfg.calendars.map(c => `
+          <div class="feed-row">
+            <div>
+              <span class="feed-dot" style="background:${escapeHtml(c.color)}"></span>
+              <strong>${escapeHtml(c.name)}</strong>
+              <span style="color:var(--muted);font-size:12px;margin-left:8px;"><code>${escapeHtml(c.source)}</code></span>
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              ${c.highlight ? '<span class="pill pill-dry_run">Highlight</span>' : ''}
+              ${c.include_in_recap ? '<span class="pill pill-neutral">Recap</span>' : ''}
+            </div>
+          </div>
+        `).join("")
+        : `<div class="empty-state">No calendars configured yet.</div>`;
+    }
+
+    async function loadRawConfig() {
+      const data = await fetchJson("/api/config/raw");
+      const editor = document.getElementById("yaml-editor");
+      const saveBtn = document.getElementById("btn-save-yaml");
+      const alertBox = document.getElementById("cfg-alert");
+      editor.value = data.yaml_text || "";
+      editor.readOnly = !data.writable;
+      saveBtn.disabled = !data.writable;
+
+      if (!data.writable) {
+        alertBox.className = "alert alert-info visible";
+        alertBox.textContent = data.path
+          ? `Read-only mode: ${data.path} is not writable. Mount config.yaml read-write in docker-compose.yml to edit from the Web UI.`
+          : "Running in demo/in-memory mode (no config.yaml file attached).";
+      } else {
+        alertBox.className = "alert";
+      }
+      state.configLoaded = true;
+    }
+
+    async function saveRawConfig() {
+      const alertBox = document.getElementById("cfg-alert");
+      const yamlText = document.getElementById("yaml-editor").value;
+      try {
+        await fetchJson("/api/config/raw", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ yaml_text: yamlText }),
+        });
+        alertBox.className = "alert alert-success visible";
+        alertBox.textContent = "Configuration saved and live scheduler reloaded!";
+        showToast("Configuration updated!");
+        await loadStatus();
+      } catch (err) {
+        alertBox.className = "alert alert-error visible";
+        alertBox.textContent = `Validation error: ${err.message}`;
+      }
+    }
+
+    async function checkCalendars() {
+      const btn = document.getElementById("btn-check-calendars");
+      const out = document.getElementById("cal-check-result");
+      btn.disabled = true;
+      btn.textContent = "Checking…";
+      try {
+        const month = document.getElementById("run-month").value;
+        const qs = month ? `?month=${encodeURIComponent(month)}` : "";
+        const data = await fetchJson(`/api/calendars/check${qs}`);
+        out.innerHTML = `
+          <div class="alert alert-info visible">
+            <strong>${escapeHtml(data.target_month_label)}</strong> (${data.highlights_count} highlights) &amp;
+            <strong>${escapeHtml(data.prev_month_label)}</strong> (${data.recap_total} recap events):
+            ${data.feeds.map(f =>
+              `<span style="margin-left:10px;"><strong>${escapeHtml(f.name)}</strong>: ${f.failed ? "FAILED" : `${f.upcoming_count} up / ${f.recap_count} recap`}</span>`
+            ).join("")}
+          </div>
+        `;
+      } catch (err) {
+        out.innerHTML = `<div class="alert alert-error visible">${escapeHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Test All Feeds Now";
+      }
+    }
+
+    // Tab switching
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        document.getElementById(`tab-${tab}`).classList.add("active");
+        if (tab === "preview" && !state.previewLoaded) loadPreview();
+        if (tab === "config" && !state.configLoaded) loadRawConfig();
+      });
+    });
+
+    // Wire buttons
+    document.getElementById("btn-print-now").addEventListener("click", () =>
+      triggerJob(false, document.getElementById("run-month").value)
+    );
+    document.getElementById("btn-dry-run").addEventListener("click", () =>
+      triggerJob(true, document.getElementById("run-month").value)
+    );
+    document.getElementById("btn-preview-print").addEventListener("click", () =>
+      triggerJob(false, document.getElementById("preview-month").value)
+    );
+    document.getElementById("btn-refresh-jobs").addEventListener("click", () => {
+      loadStatus();
+      loadJobs();
+    });
+    document.getElementById("btn-check-printer").addEventListener("click", checkPrinter);
+    document.getElementById("btn-close-printer").addEventListener("click", () =>
+      document.getElementById("printer-detail").classList.remove("visible")
+    );
+    document.getElementById("btn-load-preview").addEventListener("click", loadPreview);
+    document.getElementById("btn-check-calendars").addEventListener("click", checkCalendars);
+    document.getElementById("btn-reload-yaml").addEventListener("click", loadRawConfig);
+    document.getElementById("btn-save-yaml").addEventListener("click", saveRawConfig);
+
+    // Initial boot
+    Promise.all([loadStatus(), loadJobs()]).catch(err => showToast(err.message));
+  </script>
+</body>
+</html>
