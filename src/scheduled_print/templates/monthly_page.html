@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ page.title }} — {{ digest.target_month_name }} {{ digest.target_year }}</title>
+  <style>
+    @page {
+      size: {{ page_css_size }};
+      margin: 0.30in 0.34in 0.28in 0.34in;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Liberation Sans", "DejaVu Sans", "Helvetica Neue", Arial, sans-serif;
+      color: #111827;
+      background: #FFFFFF;
+      font-size: 8.5pt;
+      line-height: 1.25;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* Full single-page wrapper */
+    .sheet {
+      width: 100%;
+    }
+
+    /* Vibrant CMYK top accent ribbon */
+    .top-ribbon {
+      height: 5.5pt;
+      width: 100%;
+      border-radius: 3pt;
+      background: linear-gradient(
+        90deg,
+        #00AEEF 0%,
+        #00AEEF 25%,
+        #EC008C 25%,
+        #EC008C 50%,
+        #FFD500 50%,
+        #FFD500 75%,
+        #1F2937 75%,
+        #1F2937 100%
+      );
+      margin-bottom: 8pt;
+    }
+
+    /* Header */
+    .header-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 7pt;
+    }
+
+    .header-left {
+      vertical-align: bottom;
+      width: 56%;
+    }
+
+    .header-right {
+      vertical-align: bottom;
+      text-align: right;
+      width: 44%;
+    }
+
+    .eyebrow {
+      font-size: 7pt;
+      font-weight: 700;
+      letter-spacing: 1.1pt;
+      text-transform: uppercase;
+      color: #0082B3;
+      margin-bottom: 1.5pt;
+    }
+
+    .month-heading {
+      font-size: 21pt;
+      font-weight: 800;
+      letter-spacing: -0.4pt;
+      line-height: 1.02;
+      color: #111827;
+    }
+
+    .month-heading .year-accent {
+      color: #D80073;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      font-size: 7.5pt;
+      color: #4B5563;
+      margin-top: 2pt;
+    }
+
+    .legend-wrap {
+      display: inline-block;
+      text-align: right;
+    }
+
+    .legend-pill {
+      display: inline-block;
+      margin: 0 0 3pt 4pt;
+      padding: 2pt 6pt;
+      border-radius: 99pt;
+      font-size: 7pt;
+      font-weight: 600;
+      color: #1F2937;
+      border: 0.75pt solid #E5E7EB;
+      background: #F9FAFB;
+      vertical-align: middle;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 6pt;
+      height: 6pt;
+      border-radius: 50%;
+      margin-right: 3.5pt;
+      vertical-align: -0.5pt;
+    }
+
+    .legend-failed {
+      color: #B91C1C;
+      border-color: #FCA5A5;
+      background: #FEF2F2;
+    }
+
+    /* Section labels */
+    .section-bar {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 7pt;
+      margin-bottom: 4pt;
+    }
+
+    .section-title {
+      font-size: 8.5pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6pt;
+      color: #111827;
+    }
+
+    .section-tag {
+      display: inline-block;
+      width: 7pt;
+      height: 7pt;
+      border-radius: 1.5pt;
+      margin-right: 4pt;
+      vertical-align: -0.6pt;
+    }
+
+    .section-meta {
+      text-align: right;
+      font-size: 7pt;
+      color: #4B5563;
+    }
+
+    .stat-chip {
+      display: inline-block;
+      padding: 1.5pt 5.5pt;
+      border-radius: 99pt;
+      font-size: 6.8pt;
+      font-weight: 700;
+      margin-left: 3pt;
+    }
+
+    /* Monthly Calendar Grid */
+    .cal-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 2.5pt;
+      margin: 0 -2.5pt;
+    }
+
+    .cal-table th {
+      padding: 3.5pt 4pt;
+      font-size: 7.2pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.7pt;
+      text-align: left;
+      border-radius: 3pt;
+      background: #1F2937;
+      color: #FFFFFF;
+    }
+
+    .cal-table th.weekend-hdr {
+      background: #0077B6;
+      color: #FFFFFF;
+    }
+
+    .cal-cell {
+      vertical-align: top;
+      border: 0.75pt solid #D1D5DB;
+      border-radius: 3.5pt;
+      padding: 3pt 3.5pt;
+      background: #FFFFFF;
+      height: {{ cell_height_pt }}pt;
+      overflow: hidden;
+    }
+
+    .cal-cell.weekend {
+      background: #F8FBFF;
+      border-color: #CBD5E1;
+    }
+
+    .cal-cell.out-month {
+      background: #F3F4F6;
+      border-color: #E5E7EB;
+    }
+
+    .day-num {
+      font-size: 8.5pt;
+      font-weight: 800;
+      color: #111827;
+      margin-bottom: 2pt;
+      line-height: 1;
+    }
+
+    .cal-cell.weekend .day-num {
+      color: #0077B6;
+    }
+
+    .cal-cell.out-month .day-num {
+      color: #9CA3AF;
+      font-weight: 600;
+    }
+
+    .event-chip {
+      display: block;
+      font-size: 6.4pt;
+      line-height: 1.22;
+      padding: 1.3pt 3pt;
+      margin-bottom: 1.8pt;
+      border-radius: 2pt;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .event-chip.highlighted {
+      color: #FFFFFF;
+      font-weight: 700;
+    }
+
+    .event-chip.regular {
+      color: #111827;
+      font-weight: 600;
+      border-left-width: 2.2pt;
+      border-left-style: solid;
+    }
+
+    .event-time {
+      font-weight: 700;
+      opacity: 0.85;
+      margin-right: 2pt;
+    }
+
+    .overflow-chip {
+      font-size: 6pt;
+      font-weight: 700;
+      color: #6B7280;
+      padding-left: 2pt;
+    }
+
+    /* Upcoming Highlights Strip */
+    .highlights-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 4pt;
+      margin: 0 -4pt;
+    }
+
+    .highlight-card {
+      vertical-align: top;
+      border: 0.75pt solid #E5E7EB;
+      border-top-width: 2.5pt;
+      border-top-style: solid;
+      border-radius: 3.5pt;
+      padding: 4pt 5.5pt;
+      background: #FFFFFF;
+    }
+
+    .hl-date-badge {
+      display: inline-block;
+      font-size: 6.3pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 1pt 4pt;
+      border-radius: 2pt;
+      color: #FFFFFF;
+      margin-bottom: 2pt;
+    }
+
+    .hl-cal-name {
+      float: right;
+      font-size: 6pt;
+      font-weight: 700;
+      color: #6B7280;
+      margin-top: 1pt;
+    }
+
+    .hl-title {
+      font-size: 7.4pt;
+      font-weight: 700;
+      color: #111827;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .hl-meta {
+      font-size: 6.4pt;
+      color: #4B5563;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1pt;
+    }
+
+    .empty-box {
+      border: 0.75pt dashed #CBD5E1;
+      border-radius: 4pt;
+      padding: 7pt 10pt;
+      font-size: 7.5pt;
+      color: #4B5563;
+      background: #F9FAFB;
+    }
+
+    /* Last Month in Review */
+    .recap-box {
+      border: 0.75pt solid #D1D5DB;
+      border-radius: 4pt;
+      padding: 5.5pt 7pt;
+      background: #FCFCFD;
+    }
+
+    .recap-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+    }
+
+    .recap-col {
+      vertical-align: top;
+      padding-right: 8pt;
+    }
+
+    .recap-col:last-child {
+      padding-right: 0;
+    }
+
+    .recap-row {
+      padding: 2pt 0;
+      border-bottom: 0.5pt solid #E5E7EB;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 7.1pt;
+    }
+
+    .recap-row:last-child {
+      border-bottom: none;
+    }
+
+    .recap-date {
+      display: inline-block;
+      width: 31pt;
+      font-size: 6.4pt;
+      font-weight: 800;
+      text-align: center;
+      padding: 0.8pt 2pt;
+      border-radius: 2pt;
+      margin-right: 4pt;
+      color: #111827;
+    }
+
+    .recap-dot {
+      display: inline-block;
+      width: 4.5pt;
+      height: 4.5pt;
+      border-radius: 50%;
+      margin-right: 3pt;
+      vertical-align: 0.5pt;
+    }
+
+    .recap-title {
+      font-weight: 600;
+      color: #111827;
+    }
+
+    .recap-time {
+      color: #6B7280;
+      font-size: 6.4pt;
+      margin-left: 3pt;
+    }
+
+    .recap-overflow {
+      margin-top: 3.5pt;
+      font-size: 6.5pt;
+      font-weight: 600;
+      color: #6B7280;
+      text-align: right;
+    }
+
+    /* Footer & CMYK Nozzle-Exercise Bar */
+    .footer {
+      margin-top: 8pt;
+      padding-top: 5.5pt;
+      border-top: 0.75pt solid #D1D5DB;
+    }
+
+    .cmyk-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 4pt;
+    }
+
+    .cmyk-label-cell {
+      width: 17%;
+      vertical-align: middle;
+      padding-right: 6pt;
+    }
+
+    .cmyk-title {
+      font-size: 6.5pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5pt;
+      color: #111827;
+    }
+
+    .cmyk-sub {
+      font-size: 5.8pt;
+      color: #6B7280;
+    }
+
+    .cmyk-swatches-cell {
+      width: 55%;
+      vertical-align: middle;
+    }
+
+    .swatch-grid {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 2pt 0;
+    }
+
+    .swatch-cell {
+      text-align: center;
+      vertical-align: top;
+    }
+
+    .swatch-bar-100 {
+      height: 8.5pt;
+      border-radius: 1.5pt 1.5pt 0 0;
+    }
+
+    .swatch-bar-60 {
+      height: 4.5pt;
+    }
+
+    .swatch-bar-25 {
+      height: 3.5pt;
+      border-radius: 0 0 1.5pt 1.5pt;
+    }
+
+    .swatch-code {
+      font-size: 5.5pt;
+      font-weight: 800;
+      color: #374151;
+      margin-top: 1pt;
+    }
+
+    .cmyk-nozzle-cell {
+      width: 28%;
+      vertical-align: middle;
+      padding-left: 8pt;
+      text-align: right;
+    }
+
+    .footer-meta {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 6.2pt;
+      color: #4B5563;
+    }
+
+    .footer-meta-right {
+      text-align: right;
+    }
+
+    .warning-line {
+      margin-top: 2.5pt;
+      font-size: 6pt;
+      color: #B91C1C;
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <!-- Top CMYK ribbon -->
+    <div class="top-ribbon"></div>
+
+    <!-- Header -->
+    <table class="header-table">
+      <tr>
+        <td class="header-left">
+          <div class="eyebrow">{{ page.title }}</div>
+          <div class="month-heading">
+            {{ digest.target_month_name }} <span class="year-accent">{{ digest.target_year }}</span>
+          </div>
+          <div class="subtitle">
+            Coming Month Calendar &amp; {{ digest.prev_month_name }} {{ digest.prev_year }} Recap
+          </div>
+        </td>
+        <td class="header-right">
+          <div class="legend-wrap">
+            {% for item in digest.legend %}
+              <span class="legend-pill{% if item.failed %} legend-failed{% endif %}">
+                <span class="legend-dot" style="background: {{ item.color }};"></span>
+                {{ item.name }}{% if item.failed %} (offline){% endif %}
+              </span>
+            {% endfor %}
+          </div>
+        </td>
+      </tr>
+    </table>
+
+    <!-- Coming Month Calendar Grid -->
+    <table class="cal-table">
+      <thead>
+        <tr>
+          {% for header in digest.weekday_headers %}
+            <th class="{% if header in ('Sat', 'Sun') %}weekend-hdr{% endif %}">{{ header }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for week in digest.weeks %}
+          <tr>
+            {% for cell in week %}
+              <td class="cal-cell{% if not cell.in_month %} out-month{% elif cell.is_weekend %} weekend{% endif %}">
+                <div class="day-num">{{ cell.day_date.day }}</div>
+                {% for ev in cell.events %}
+                  {% if ev.highlight %}
+                    <div class="event-chip highlighted" style="background: {{ ev.color }};">
+                      {% if ev.short_time %}<span class="event-time">{{ ev.short_time }}</span>{% endif %}{{ ev.title }}
+                    </div>
+                  {% else %}
+                    <div class="event-chip regular" style="background: {{ ev.color | tint(0.14) }}; border-left-color: {{ ev.color }};">
+                      {% if ev.short_time %}<span class="event-time">{{ ev.short_time }}</span>{% endif %}{{ ev.title }}
+                    </div>
+                  {% endif %}
+                {% endfor %}
+                {% if cell.overflow_count > 0 %}
+                  <div class="overflow-chip">+{{ cell.overflow_count }} more</div>
+                {% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <!-- Upcoming Highlights -->
+    {% if page.max_highlights > 0 %}
+      <table class="section-bar">
+        <tr>
+          <td class="section-title">
+            <span class="section-tag" style="background: #EC008C;"></span>{{ digest.target_month_name }} Highlights
+          </td>
+          <td class="section-meta">
+            {{ digest.highlights | length }} key {{ "event" if (digest.highlights | length) == 1 else "events" }} ahead
+          </td>
+        </tr>
+      </table>
+
+      {% if digest.highlights %}
+        <table class="highlights-table">
+          {% for row in highlight_rows %}
+            <tr>
+              {% for ev in row %}
+                {% if ev %}
+                  <td class="highlight-card" style="border-top-color: {{ ev.color }}; background: {{ ev.color | tint(0.05) }};">
+                    <div>
+                      <span class="hl-date-badge" style="background: {{ ev.color }};">
+                        {{ ev.start_date.strftime("%b") }} {{ ev.start_date.day }}{% if ev.is_multi_day %}&ndash;{% if ev.end_date_inclusive.month != ev.start_date.month %}{{ ev.end_date_inclusive.strftime("%b") }} {% endif %}{{ ev.end_date_inclusive.day }}{% endif %}
+                      </span>
+                      <span class="hl-cal-name">{{ ev.calendar_name }}</span>
+                    </div>
+                    <div class="hl-title">{{ ev.title }}</div>
+                    <div class="hl-meta">
+                      {{ ev.time_label }}{% if ev.location %} &bull; {{ ev.location }}{% endif %}
+                    </div>
+                  </td>
+                {% else %}
+                  <td style="border: none; background: transparent;"></td>
+                {% endif %}
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </table>
+      {% else %}
+        <div class="empty-box">
+          No upcoming events scheduled yet for {{ digest.target_month_name }} {{ digest.target_year }} &mdash; open canvas ahead!
+        </div>
+      {% endif %}
+    {% endif %}
+
+    <!-- Last Month in Review -->
+    {% if page.max_recap_events > 0 %}
+      <table class="section-bar">
+        <tr>
+          <td class="section-title">
+            <span class="section-tag" style="background: #00AEEF;"></span>{{ digest.prev_month_name }} {{ digest.prev_year }} in Review
+          </td>
+          <td class="section-meta">
+            <span class="stat-chip" style="background: #E0F5FD; color: #006B94;">
+              {{ digest.recap_stats.total_events }} {{ "event" if digest.recap_stats.total_events == 1 else "events" }}
+            </span>
+            <span class="stat-chip" style="background: #FDE4F2; color: #A3005D;">
+              {{ digest.recap_stats.active_days }} active {{ "day" if digest.recap_stats.active_days == 1 else "days" }}
+            </span>
+            {% if digest.recap_stats.busiest_day_label %}
+              <span class="stat-chip" style="background: #FEF6CC; color: #8A6500;">
+                Busiest: {{ digest.recap_stats.busiest_day_label }} ({{ digest.recap_stats.busiest_day_count }})
+              </span>
+            {% endif %}
+          </td>
+        </tr>
+      </table>
+
+      {% if digest.recap_events %}
+        <div class="recap-box">
+          <table class="recap-table">
+            <tr>
+              {% for col in recap_columns %}
+                <td class="recap-col" style="width: {{ recap_col_width_pct }}%;">
+                  {% for ev in col %}
+                    <div class="recap-row">
+                      <span class="recap-date" style="background: {{ ev.color | tint(0.18) }};">
+                        {{ ev.start_date.strftime("%b") }} {{ ev.start_date.day }}
+                      </span>
+                      <span class="recap-dot" style="background: {{ ev.color }};"></span>
+                      <span class="recap-title">{{ ev.title }}</span>
+                      {% if not ev.all_day %}
+                        <span class="recap-time">{{ ev.short_time }}</span>
+                      {% endif %}
+                    </div>
+                  {% endfor %}
+                </td>
+              {% endfor %}
+            </tr>
+          </table>
+          {% if digest.recap_overflow_count > 0 %}
+            <div class="recap-overflow">
+              +{{ digest.recap_overflow_count }} more {{ "event" if digest.recap_overflow_count == 1 else "events" }} in {{ digest.prev_month_name }} {{ digest.prev_year }}
+            </div>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="empty-box">
+          No recorded events from {{ digest.prev_month_name }} {{ digest.prev_year }}.
+        </div>
+      {% endif %}
+    {% endif %}
+
+    <!-- Footer + CMYK Nozzle-Exercise Bar -->
+    <div class="footer">
+      {% if page.include_cmyk_bar %}
+        <table class="cmyk-table">
+          <tr>
+            <td class="cmyk-label-cell">
+              <div class="cmyk-title">Nozzle Care</div>
+              <div class="cmyk-sub">CMYK + RGB flow check</div>
+            </td>
+            <td class="cmyk-swatches-cell">
+              <table class="swatch-grid">
+                <tr>
+                  {% for sw in cmyk_swatches %}
+                    <td class="swatch-cell">
+                      <div class="swatch-bar-100" style="background: {{ sw.full }};"></div>
+                      <div class="swatch-bar-60" style="background: {{ sw.mid }};"></div>
+                      <div class="swatch-bar-25" style="background: {{ sw.light }};"></div>
+                      <div class="swatch-code">{{ sw.label }}</div>
+                    </td>
+                  {% endfor %}
+                </tr>
+              </table>
+            </td>
+            <td class="cmyk-nozzle-cell">
+              <!-- Fine-line vector nozzle pattern exercising C, M, Y, and K jets -->
+              <svg width="142" height="22" viewBox="0 0 142 22" xmlns="http://www.w3.org/2000/svg">
+                <g stroke="#00AEEF" stroke-width="0.9">
+                  <line x1="2" y1="3" x2="32" y2="3" />
+                  <line x1="2" y1="7" x2="32" y2="7" />
+                  <line x1="2" y1="11" x2="32" y2="11" />
+                  <line x1="2" y1="15" x2="32" y2="15" />
+                  <line x1="2" y1="19" x2="32" y2="19" />
+                </g>
+                <g stroke="#EC008C" stroke-width="0.9">
+                  <line x1="38" y1="3" x2="68" y2="3" />
+                  <line x1="38" y1="7" x2="68" y2="7" />
+                  <line x1="38" y1="11" x2="68" y2="11" />
+                  <line x1="38" y1="15" x2="68" y2="15" />
+                  <line x1="38" y1="19" x2="68" y2="19" />
+                </g>
+                <g stroke="#E6C200" stroke-width="1.1">
+                  <line x1="74" y1="3" x2="104" y2="3" />
+                  <line x1="74" y1="7" x2="104" y2="7" />
+                  <line x1="74" y1="11" x2="104" y2="11" />
+                  <line x1="74" y1="15" x2="104" y2="15" />
+                  <line x1="74" y1="19" x2="104" y2="19" />
+                </g>
+                <g stroke="#111827" stroke-width="0.9">
+                  <line x1="110" y1="3" x2="140" y2="3" />
+                  <line x1="110" y1="7" x2="140" y2="7" />
+                  <line x1="110" y1="11" x2="140" y2="11" />
+                  <line x1="110" y1="15" x2="140" y2="15" />
+                  <line x1="110" y1="19" x2="140" y2="19" />
+                </g>
+              </svg>
+            </td>
+          </tr>
+        </table>
+      {% endif %}
+
+      <table class="footer-meta">
+        <tr>
+          <td>
+            Printed {{ digest.generated_at.strftime("%b") }} {{ digest.generated_at.day }}, {{ digest.generated_at.year }} at {{ digest.generated_at.strftime("%I:%M %p %Z").lstrip("0") }}
+          </td>
+          <td class="footer-meta-right">
+            {% if digest.printer_label %}Printer: {{ digest.printer_label }} &bull; {% endif %}scheduled-print
+          </td>
+        </tr>
+      </table>
+
+      {% if digest.warnings %}
+        <div class="warning-line">
+          Note: {{ digest.warnings | join(" | ") }}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>

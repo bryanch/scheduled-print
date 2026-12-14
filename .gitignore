@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Local config with private ICS URLs & credentials
+config.yaml
+.env
+
+# Generated previews & print archives
+output/
+*.pdf
+*.jpg
+*.jpeg
+*.pwg
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

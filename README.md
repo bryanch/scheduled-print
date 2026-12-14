@@ -1,0 +1,147 @@
+# scheduled-print
+
+A self-contained Dockerized monthly cronjob for your NAS that prints a **dynamic, colorful 1-page Monthly Digest** directly to your network printer over **IPP / AirPrint** — keeping both your **black** and **tri-color (Cyan, Magenta, Yellow)** printhead nozzles flowing every month while giving you something genuinely useful on the page.
+
+## What Gets Printed Each Month
+
+Every printed US Letter (or A4) sheet fits cleanly onto **one single page**:
+
+1. **Colorful Top Ribbon & Header** — Vibrant CMYK accent bar, upcoming month & year banner, and color-coded calendar legend pills.
+2. **Coming Month Calendar Grid** — Full monthly calendar with color-coded event pills (solid vivid pills for highlighted feeds, tinted pills with crisp black text for regular events, automatic multi-day spanning, and graceful `+N more` overflow).
+3. **Upcoming Month Highlights** — Curated cards spotlighting key upcoming events, trips, holidays, and birthdays.
+4. **Last Month in Review** — Chronological multi-column recap of last month's events with summary chips (total events, active days, busiest day).
+5. **Subtle CMYK + RGB Nozzle-Care Strip** — Stepped 100% / 60% / 25% swatches for Cyan, Magenta, Yellow, Red, Green, Blue, and Black plus fine vector nozzle-exercise hairlines so every ink channel stays healthy even during quiet calendar months.
+
+## Key Features
+
+- **Driverless Network Printing (IPP / AirPrint / Mopria)** — Talks directly to your printer over `ipp://` or `ipps://` with zero local printer drivers or CUPS daemon required.
+- **Automatic Format Negotiation** — Queries your printer's capabilities and automatically selects the best supported format:
+  1. `application/pdf` (native vector PDF)
+  2. `image/pwg-raster` (300 DPI sRGB PWG Raster via Ghostscript)
+  3. `image/jpeg` (300 DPI JPEG via Poppler)
+- **Full ICS / iCal Support** — Supports multiple `https://`, `http://`, `webcal://`, or local `.ics` feeds, expanding recurring events (`RRULE`, `EXDATE`, `RECURRENCE-ID`) in your local timezone.
+- **Resilient for Home Printers** — Automatically retries if your printer is asleep or temporarily unreachable, archives each month's PDF to `./output/`, and continues printing even if one calendar feed is temporarily offline.
+- **NAS-Ready Multi-Arch Docker** — Built on `python:3.12-slim-bookworm` (works on both `amd64` and `arm64` NAS systems like Synology, QNAP, TrueNAS, Unraid, and Raspberry Pi).
+
+---
+
+## Quick Start (NAS / Docker Compose)
+
+### 1. Copy and edit the configuration
+
+```bash
+cp config.example.yaml config.yaml
+mkdir -p output
+```
+
+Edit `config.yaml` with:
+- Your `timezone` (e.g. `America/Los_Angeles`)
+- Your `printer.uri` (e.g. `ipp://192.168.1.50:631/ipp/print`)
+- Your calendar `.ics` / `webcal://` URLs under `calendars:`
+
+> **Keeping private calendar URLs out of `config.yaml`:** You can reference environment variables like `${PERSONAL_ICS_URL}` in `config.yaml`, put the secret URL in a `.env` file alongside `docker-compose.yml`, and uncomment the variable under `environment:` in `docker-compose.yml`.
+
+### 2. Build the container
+
+```bash
+docker compose build
+```
+
+### 3. Verify your printer and ink levels (no paper used)
+
+```bash
+docker compose run --rm scheduled-print scheduled-print check-printer
+```
+
+You can also probe an IP directly before editing `config.yaml`:
+
+```bash
+docker compose run --rm scheduled-print scheduled-print check-printer --uri ipp://192.168.1.50:631/ipp/print
+```
+
+### 4. Verify your calendars and generate a preview PDF
+
+```bash
+# Inspect parsed events for last month & coming month
+docker compose run --rm scheduled-print scheduled-print check-calendars
+
+# Render a preview PDF to ./output/preview.pdf (does not print)
+docker compose run --rm scheduled-print scheduled-print preview -o /data/output/preview.pdf
+
+# Or test immediately using the bundled sample calendar:
+docker compose run --rm scheduled-print scheduled-print preview --demo -o /data/output/demo.pdf
+```
+
+Open `./output/preview.pdf` on your computer or phone to inspect the layout!
+
+### 5. Send a live test print
+
+```bash
+docker compose run --rm scheduled-print scheduled-print run
+```
+
+### 6. Start the monthly cron daemon
+
+```bash
+docker compose up -d
+docker compose logs -f
+```
+
+By default, the container schedules a print at **9:00 AM on the 1st of every month** (`cron: "0 9 1 * *"`), logs the exact next scheduled run time, and sleeps cleanly until then.
+
+---
+
+## Finding Your Printer's IPP URI
+
+Give your printer a static IP / DHCP reservation in your router, then try the standard IPP path for your brand:
+
+| Brand | Common IPP URI |
+| --- | --- |
+| HP, Canon, Brother, Epson (AirPrint / IPP Everywhere) | `ipp://<PRINTER_IP>:631/ipp/print` |
+| Encrypted IPP / AirPrint | `ipps://<PRINTER_IP>:631/ipp/print` |
+| Older Canon / Epson models | `ipp://<PRINTER_IP>:631/ipp/printer` |
+| Older Brother models | `ipp://<PRINTER_IP>:631/ipp` |
+
+Confirm the right URI with `scheduled-print check-printer --uri <URI>` — if it responds with your printer's make/model, state, and supported formats, you're good to go!
+
+---
+
+## Getting ICS Calendar Feed URLs
+
+- **Google Calendar:** Open Google Calendar on the web → Settings → select your calendar → scroll to **Integrate calendar** → copy **Secret address in iCal format** (`https://calendar.google.com/calendar/ical/.../basic.ics`).
+- **Apple iCloud Calendar:** Open Calendar on iCloud.com or macOS → click the Share icon next to a calendar → turn on **Public Calendar** → copy the `webcal://...` link (`scheduled-print` converts `webcal://` to `https://` automatically).
+- **Outlook / Microsoft 365:** Settings → Calendar → Shared calendars → Publish a calendar → copy the **ICS** link.
+- **Nextcloud Calendar:** Calendar sidebar → three dots next to calendar → Share → Enable public link → copy link and append `?export`.
+- **Public Holidays:** Google provides free public `.ics` holiday feeds (example included commented out in `config.example.yaml`).
+
+---
+
+## Running via NAS Task Scheduler Instead of a Long-Running Container
+
+If you prefer not to keep a container running 24/7 (e.g. Synology **Control Panel → Task Scheduler**), schedule a monthly task that runs a one-shot container and removes it afterward:
+
+```bash
+docker compose -f /volume1/docker/scheduled-print/docker-compose.yml run --rm scheduled-print scheduled-print run
+```
+
+---
+
+## CLI Reference
+
+| Command | Description |
+| --- | --- |
+| `scheduled-print daemon` | Start the built-in monthly cron scheduler (default Docker command) |
+| `scheduled-print run [--month YYYY-MM] [--dry-run] [--demo]` | Generate and print the monthly page immediately |
+| `scheduled-print preview [-o FILE] [-f pdf\|html\|jpeg] [--month YYYY-MM] [--demo]` | Render a local preview without printing |
+| `scheduled-print check-printer [--uri URI]` | Query printer capabilities, supported formats, and ink levels via IPP |
+| `scheduled-print check-calendars [--month YYYY-MM] [--demo]` | Fetch ICS feeds and print a text summary of upcoming & recap events |
+
+---
+
+## Running Tests
+
+Run the full unit test suite directly inside Docker (no local Python installation needed):
+
+```bash
+docker build --target test .
+```

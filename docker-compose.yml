@@ -1,0 +1,18 @@
+services:
+  scheduled-print:
+    build: .
+    container_name: scheduled-print
+    restart: unless-stopped
+    environment:
+      - TZ=America/Los_Angeles
+      - SCHEDULED_PRINT_CONFIG=/config/config.yaml
+      # Optional: keep private ICS URLs or printer credentials in a .env file
+      # - PERSONAL_ICS_URL=${PERSONAL_ICS_URL}
+      # - WORK_ICS_URL=${WORK_ICS_URL}
+      # - PRINTER_URI=${PRINTER_URI}
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - ./output:/data/output
+    # Bridge networking works for direct IPP over IP (e.g. ipp://192.168.1.50:631/ipp/print).
+    # If your printer is on a different subnet or uses mDNS (.local), you can enable host mode:
+    # network_mode: host

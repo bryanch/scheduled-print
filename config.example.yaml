@@ -1,0 +1,94 @@
+# ==============================================================================
+# scheduled-print configuration
+# Copy this file to config.yaml and customize it for your NAS, printer, and
+# calendar feeds. You can also reference environment variables like ${MY_VAR}.
+# ==============================================================================
+
+timezone: "America/Los_Angeles"
+
+schedule:
+  # Standard 5-field cron expression (minute hour day month weekday)
+  # Default: 9:00 AM on the 1st of every month
+  cron: "0 9 1 * *"
+  # Which month to display as the "coming month" calendar:
+  #   "auto"    -> day 1-15 prints the current month; day 16-31 prints next month
+  #   "current" -> always prints the current month (ideal when cron runs on day 1)
+  #   "next"    -> always prints next month (ideal when cron runs at month-end)
+  target_month: "auto"
+  # Set true to immediately print once when the container starts (useful for testing)
+  run_on_startup: false
+  # Retry policy if the printer is asleep / temporarily unreachable
+  retry_attempts: 3
+  retry_delay_minutes: 15
+
+printer:
+  # Direct network IPP / AirPrint URI for your printer.
+  # Common paths:
+  #   HP / Canon / Brother / Epson: ipp://<PRINTER_IP>:631/ipp/print
+  #   HTTPS AirPrint:               ipps://<PRINTER_IP>:631/ipp/print
+  #   Some Canon / Epson models:    ipp://<PRINTER_IP>:631/ipp/printer
+  # Tip: run `scheduled-print check-printer` to verify connectivity & ink levels.
+  uri: "ipp://192.168.1.50:631/ipp/print"
+  # Display name shown in the footer (optional; auto-detected from printer if blank)
+  name: ""
+  # Document format sent to the printer:
+  #   "auto"           -> inspects printer capabilities (prefers PDF -> PWG Raster -> JPEG)
+  #   "application/pdf"
+  #   "image/pwg-raster"
+  #   "image/jpeg"
+  document_format: "auto"
+  # Force color printing so Cyan, Magenta, Yellow, and Black nozzles all fire
+  color_mode: "color"
+  # Most home printers use self-signed certificates on ipps://
+  verify_tls: false
+  timeout_seconds: 30
+  # Optional HTTP Basic Auth if your printer requires credentials
+  # username: "${PRINTER_USER}"
+  # password: "${PRINTER_PASS}"
+
+page:
+  # Paper size: "letter" (US Letter, 8.5x11 in) or "a4"
+  paper_size: "letter"
+  # First day of the week in the calendar grid: "sunday" or "monday"
+  week_start: "sunday"
+  # Title shown in the top banner
+  title: "Monthly Digest"
+  # Include the subtle CMYK + RGB nozzle-exercise bar at the bottom of the page
+  include_cmyk_bar: true
+  # Max events rendered per calendar day cell before showing "+N more"
+  max_events_per_day: 3
+  # Max items in the "Upcoming Highlights" callout strip
+  max_highlights: 6
+  # Max items in the "Last Month in Review" recap section
+  max_recap_events: 18
+  # Optional folder inside the container to archive generated PDFs each month
+  archive_dir: "/data/output"
+
+# ==============================================================================
+# Calendar ICS Feeds
+# Supports https://, http://, webcal:// URLs, or local .ics file paths.
+# Colors default to a balanced CMY+accent palette so every cartridge gets used.
+# ==============================================================================
+calendars:
+  # Example 1: Personal / Family calendar (Google Calendar secret .ics URL or iCloud webcal://)
+  - name: "Personal"
+    # Replace with your private ICS URL (or set PERSONAL_ICS_URL in .env)
+    # url: "${PERSONAL_ICS_URL}"
+    path: "/app/examples/sample.ics"
+    color: "#0095D9"       # Vivid Cyan-Blue
+    highlight: true        # Feature events in the Upcoming Highlights strip
+    include_in_recap: true # Show in Last Month in Review
+
+  # Example 2: Public Holidays (uncomment to include US Holidays from Google)
+  # - name: "US Holidays"
+  #   url: "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics"
+  #   color: "#E6007E"     # Vivid Magenta
+  #   highlight: true
+  #   include_in_recap: false
+
+  # Example 3: Work / Shared calendar
+  # - name: "Work"
+  #   url: "${WORK_ICS_URL}"
+  #   color: "#D99B00"     # Rich Yellow-Amber
+  #   highlight: false
+  #   include_in_recap: true
