@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpangocairo-1.0-0 \
     libpangoft2-1.0-0 \
     libharfbuzz0b \
+    libharfbuzz-subset0 \
     libgdk-pixbuf-2.0-0 \
     libffi8 \
     shared-mime-info \

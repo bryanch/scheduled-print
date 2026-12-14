@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -108,14 +107,16 @@ def test_render_pdf_pwg_raster_and_jpeg_pipeline() -> None:
     html = render_html(digest, config.page)
 
     try:
+        from weasyprint import HTML
+
+        doc = HTML(string=html).render()
         pdf_bytes = render_pdf(html)
     except OSError as exc:
         pytest.skip(f"WeasyPrint native libraries unavailable locally: {exc}")
 
     assert pdf_bytes.startswith(b"%PDF-")
     # Verify the rendered monthly digest stays strictly on 1 single US Letter page
-    page_count = len(re.findall(rb"/Type\s*/Page\b", pdf_bytes))
-    assert page_count == 1, f"Expected 1-page PDF, got {page_count} pages"
+    assert len(doc.pages) == 1, f"Expected 1-page PDF, got {len(doc.pages)} pages"
 
     if shutil.which("gs"):
         pwg_bytes = convert_pdf_to_pwg_raster(pdf_bytes, paper_size="letter", dpi=150)
