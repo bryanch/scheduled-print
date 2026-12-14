@@ -7,6 +7,7 @@ name = "scheduled-print"
 version = "0.1.0"
 description = "Monthly NAS cronjob that prints a dynamic colorful calendar & recap page over IPP to keep printer nozzles healthy."
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = [
     "croniter>=2.0.0",

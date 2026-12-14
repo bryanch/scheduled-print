@@ -132,3 +132,7 @@ Run the full unit test suite directly inside Docker (no local Python installatio
 ```bash
 docker build --target test .
 ```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
