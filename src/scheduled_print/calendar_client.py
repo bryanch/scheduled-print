@@ -14,6 +14,7 @@ import icalendar
 import recurring_ical_events
 
 from scheduled_print.config import AppConfig, CalendarFeedConfig, previous_month
+from scheduled_print.google_auth import fetch_google_events
 from scheduled_print.models import (
     CalendarEvent,
     CalendarLegendItem,
@@ -58,17 +59,28 @@ def fetch_ics_bytes(feed: CalendarFeedConfig, client: httpx.Client | None = None
         return path.read_bytes()
 
     assert feed.url is not None
+    headers = {"User-Agent": "scheduled-print/0.1 (+https://github.com/scheduled-print)"}
+    if feed.bearer_token:
+        headers["Authorization"] = f"Bearer {feed.bearer_token}"
+    auth = httpx.BasicAuth(feed.username, feed.password or "") if feed.username else None
+
     owns_client = client is None
     http = client or httpx.Client(
         follow_redirects=True,
         timeout=feed.timeout_seconds,
-        headers={"User-Agent": "scheduled-print/0.1 (+https://github.com/scheduled-print)"},
+        headers=headers,
+        auth=auth,
     )
     try:
         last_exc: Exception | None = None
         for attempt in range(1, 3):
             try:
-                response = http.get(feed.url, timeout=feed.timeout_seconds)
+                response = http.get(
+                    feed.url,
+                    timeout=feed.timeout_seconds,
+                    headers=headers,
+                    auth=auth,
+                )
                 response.raise_for_status()
                 return response.content
             except httpx.HTTPError as exc:
@@ -316,13 +328,25 @@ def build_month_digest(
     for feed in config.calendars:
         color = feed.color or "#0095D9"
         try:
-            raw_ics = fetch_ics_bytes(feed, client=http_client)
-            upcoming = parse_ics_events(raw_ics, feed, target_year, target_month, tz)
-            recap = (
-                parse_ics_events(raw_ics, feed, prev_year, prev_month, tz)
-                if feed.include_in_recap
-                else []
-            )
+            if feed.type == "google":
+                upcoming = fetch_google_events(
+                    config, feed, target_year, target_month, http_client=http_client
+                )
+                recap = (
+                    fetch_google_events(
+                        config, feed, prev_year, prev_month, http_client=http_client
+                    )
+                    if feed.include_in_recap
+                    else []
+                )
+            else:
+                raw_ics = fetch_ics_bytes(feed, client=http_client)
+                upcoming = parse_ics_events(raw_ics, feed, target_year, target_month, tz)
+                recap = (
+                    parse_ics_events(raw_ics, feed, prev_year, prev_month, tz)
+                    if feed.include_in_recap
+                    else []
+                )
             upcoming_all.extend(upcoming)
             recap_all.extend(recap)
             legend.append(

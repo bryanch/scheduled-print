@@ -373,6 +373,10 @@ class IPPClient:
         config: PrinterConfig,
         http_client: httpx.Client | None = None,
     ) -> None:
+        if not config.uri.strip():
+            raise ValueError(
+                "Printer URI is not configured. Configure it in the Web UI or config.yaml."
+            )
         self.config = config
         self.http_url = to_http_url(config.uri)
         self.printer_uri = to_ipp_printer_uri(config.uri)

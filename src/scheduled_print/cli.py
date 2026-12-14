@@ -78,14 +78,36 @@ def _load_or_demo_config(config_path: str | None, demo: bool) -> AppConfig:
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
+    from scheduled_print.config import save_config
     from scheduled_print.web import create_app
 
-    config = _load_or_demo_config(args.config, demo=args.demo)
     resolved_config_path: Path | None = None
-    if not args.demo:
+    if args.demo:
+        config = _load_or_demo_config(args.config, demo=True)
+    else:
         resolved_config_path = Path(
             args.config or os.environ.get("SCHEDULED_PRINT_CONFIG", "config.yaml")
         )
+        if resolved_config_path.exists():
+            config = load_config(resolved_config_path)
+        else:
+            # First-boot friendly: auto-create starter config with empty printer URI
+            # so the user can configure everything right in the Web UI.
+            archive_default = "/data/output" if Path("/data").exists() else "output"
+            config = AppConfig(page=PageConfig(archive_dir=archive_default))
+            try:
+                save_config(config, resolved_config_path)
+                logging.getLogger(__name__).info(
+                    "Created starter config at %s (configure printer & calendars in Web UI)",
+                    resolved_config_path,
+                )
+            except OSError as exc:
+                logging.getLogger(__name__).warning(
+                    "Could not create %s (%s); starting with in-memory defaults.",
+                    resolved_config_path,
+                    exc,
+                )
+                resolved_config_path = None
 
     host = args.host or config.web.host
     port = args.port or config.web.port

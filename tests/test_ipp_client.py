@@ -210,7 +210,10 @@ def test_ipp_version_fallback_to_1_1() -> None:
         )
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
-        client = IPPClient(PrinterConfig(), http_client=http_client)
+        client = IPPClient(
+            PrinterConfig(uri="ipp://192.168.1.50:631/ipp/print"),
+            http_client=http_client,
+        )
         info = client.get_printer_attributes()
         assert info.name == "Legacy"
         assert versions_seen == [(2, 0), (1, 1)]
@@ -232,9 +235,20 @@ def test_print_job_raises_on_ipp_error_status() -> None:
         )
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
-        client = IPPClient(PrinterConfig(), http_client=http_client)
+        client = IPPClient(
+            PrinterConfig(uri="ipp://192.168.1.50:631/ipp/print"),
+            http_client=http_client,
+        )
         with pytest.raises(IPPError, match="document-format-not-supported"):
             client.print_job(b"data", "application/pdf", "Test Job")
+
+
+def test_empty_printer_uri_rejected_by_ipp_client() -> None:
+    cfg = PrinterConfig()
+    assert cfg.uri == ""
+    assert cfg.is_configured is False
+    with pytest.raises(ValueError, match="not configured"):
+        IPPClient(cfg)
 
 
 def test_encode_request_embeds_document_bytes() -> None:

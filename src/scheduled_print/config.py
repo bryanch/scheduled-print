@@ -1,4 +1,4 @@
-"""Configuration loading and validation for scheduled-print."""
+"""Configuration loading, validation, secret masking, and persistence."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import re
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -65,7 +66,7 @@ class ScheduleConfig(BaseModel):
 
 
 class PrinterConfig(BaseModel):
-    uri: str = "ipp://192.168.1.50:631/ipp/print"
+    uri: str = ""
     name: str = ""
     document_format: Literal[
         "auto", "application/pdf", "image/pwg-raster", "image/jpeg"
@@ -80,11 +81,17 @@ class PrinterConfig(BaseModel):
     @classmethod
     def validate_uri(cls, value: str) -> str:
         cleaned = value.strip()
+        if not cleaned:
+            return ""
         if not cleaned.startswith(("ipp://", "ipps://", "http://", "https://")):
             raise ValueError(
                 "Printer URI must start with ipp://, ipps://, http://, or https://"
             )
         return cleaned
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.uri.strip())
 
 
 class PageConfig(BaseModel):
@@ -98,10 +105,34 @@ class PageConfig(BaseModel):
     archive_dir: str | None = "/data/output"
 
 
+class WebConfig(BaseModel):
+    host: str = "0.0.0.0"
+    port: int = Field(default=8080, ge=1, le=65535)
+    db_path: str | None = None
+
+
+class GoogleAuthConfig(BaseModel):
+    """OAuth 2.0 client credentials for private Google Calendar API access."""
+
+    client_id: str = ""
+    client_secret: str = ""
+    redirect_uri: str = ""
+    token_path: str | None = None
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.client_id.strip() and self.client_secret.strip())
+
+
 class CalendarFeedConfig(BaseModel):
     name: str
+    type: Literal["ics", "google"] = "ics"
     url: str | None = None
     path: str | None = None
+    calendar_id: str | None = None
+    username: str | None = None
+    password: str | None = None
+    bearer_token: str | None = None
     color: str | None = None
     highlight: bool = False
     include_in_recap: bool = True
@@ -122,6 +153,14 @@ class CalendarFeedConfig(BaseModel):
             return "https://" + cleaned[len("webcals://") :]
         return cleaned
 
+    @field_validator("path", "calendar_id", "username", "password", "bearer_token")
+    @classmethod
+    def strip_optional_str(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
     @field_validator("color")
     @classmethod
     def validate_color(cls, value: str | None) -> str | None:
@@ -136,17 +175,17 @@ class CalendarFeedConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_source(self) -> CalendarFeedConfig:
-        if not self.url and not self.path:
-            raise ValueError(
-                f"Calendar {self.name!r} must specify either 'url' or 'path'."
-            )
+        if self.type == "google":
+            if not self.calendar_id:
+                raise ValueError(
+                    f"Google calendar {self.name!r} must specify 'calendar_id' (e.g. 'primary')."
+                )
+        else:
+            if not self.url and not self.path:
+                raise ValueError(
+                    f"ICS calendar {self.name!r} must specify either 'url' or 'path'."
+                )
         return self
-
-
-class WebConfig(BaseModel):
-    host: str = "0.0.0.0"
-    port: int = Field(default=8080, ge=1, le=65535)
-    db_path: str | None = None
 
 
 class AppConfig(BaseModel):
@@ -155,6 +194,7 @@ class AppConfig(BaseModel):
     printer: PrinterConfig = Field(default_factory=PrinterConfig)
     page: PageConfig = Field(default_factory=PageConfig)
     web: WebConfig = Field(default_factory=WebConfig)
+    google_auth: GoogleAuthConfig = Field(default_factory=GoogleAuthConfig)
     calendars: list[CalendarFeedConfig] = Field(default_factory=list)
 
     @field_validator("timezone")
@@ -218,7 +258,7 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
     if not resolved.exists():
         raise FileNotFoundError(
             f"Config file not found at {resolved}. "
-            "Copy config.example.yaml to config.yaml and customize it."
+            "Copy config.example.yaml to config.yaml or start the Web UI to configure."
         )
 
     raw_text = resolved.read_text(encoding="utf-8")
@@ -236,6 +276,10 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         expanded.setdefault("web", {})["host"] = os.environ["WEB_HOST"]
     if os.environ.get("WEB_PORT"):
         expanded.setdefault("web", {})["port"] = int(os.environ["WEB_PORT"])
+    if os.environ.get("GOOGLE_CLIENT_ID"):
+        expanded.setdefault("google_auth", {})["client_id"] = os.environ["GOOGLE_CLIENT_ID"]
+    if os.environ.get("GOOGLE_CLIENT_SECRET"):
+        expanded.setdefault("google_auth", {})["client_secret"] = os.environ["GOOGLE_CLIENT_SECRET"]
 
     return AppConfig.model_validate(expanded)
 
@@ -244,7 +288,6 @@ def mask_url_secret(url: str | None) -> str | None:
     """Redact private tokens/paths from ICS URLs for safe read-only display."""
     if not url:
         return url
-    from urllib.parse import urlsplit
 
     parts = urlsplit(url)
     path_segments = [seg for seg in parts.path.split("/") if seg]

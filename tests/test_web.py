@@ -183,3 +183,55 @@ def test_web_config_editor_validates_and_reloads(tmp_path: Path) -> None:
 
     status = client.get("/api/status").json()
     assert status["cron"] == "30 8 1 * *"
+
+
+def test_web_empty_printer_and_structured_config_update(tmp_path: Path) -> None:
+    archive_dir = tmp_path / "output"
+    cfg_path = tmp_path / "config.yaml"
+    config = AppConfig(page=PageConfig(archive_dir=str(archive_dir)))
+    app = create_app(
+        config=config,
+        config_path=cfg_path,
+        history=JobHistoryStore(archive_dir / "history.db"),
+        start_scheduler=False,
+    )
+    client = TestClient(app)
+
+    # Default printer is empty; live print should return 400 with clear guidance
+    status = client.get("/api/status").json()
+    assert status["printer_configured"] is False
+
+    check = client.get("/api/printer/check").json()
+    assert check["configured"] is False
+    assert check["reachable"] is False
+
+    blocked = client.post("/api/jobs/run", json={"month": "2027-01", "dry_run": False})
+    assert blocked.status_code == 400
+
+    # Configure printer, schedule, and calendar via structured PUT /api/config
+    sample_ics = Path(__file__).resolve().parents[1] / "examples" / "sample.ics"
+    form_res = client.get("/api/config").json()
+    payload = form_res["config"]
+    payload["printer"]["uri"] = "ipp://192.168.1.88:631/ipp/print"
+    payload["printer"]["name"] = "Living Room Canon"
+    payload["schedule"]["cron"] = "15 10 5 * *"
+    payload["calendars"] = [
+        {
+            "name": "Home",
+            "type": "ics",
+            "path": str(sample_ics),
+            "color": "#0095D9",
+            "highlight": True,
+            "include_in_recap": True,
+        }
+    ]
+    save_res = client.put("/api/config", json=payload)
+    assert save_res.status_code == 200
+    assert save_res.json()["saved"] is True
+    assert cfg_path.exists()
+
+    updated = client.get("/api/status").json()
+    assert updated["printer_configured"] is True
+    assert updated["cron"] == "15 10 5 * *"
+    assert updated["config"]["printer"]["name"] == "Living Room Canon"
+    assert len(updated["config"]["calendars"]) == 1

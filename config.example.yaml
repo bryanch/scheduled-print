@@ -22,13 +22,13 @@ schedule:
   retry_delay_minutes: 15
 
 printer:
-  # Direct network IPP / AirPrint URI for your printer.
+  # Direct network IPP / AirPrint URI for your printer (leave blank to configure in Web UI).
   # Common paths:
   #   HP / Canon / Brother / Epson: ipp://<PRINTER_IP>:631/ipp/print
   #   HTTPS AirPrint:               ipps://<PRINTER_IP>:631/ipp/print
   #   Some Canon / Epson models:    ipp://<PRINTER_IP>:631/ipp/printer
-  # Tip: run `scheduled-print check-printer` to verify connectivity & ink levels.
-  uri: "ipp://192.168.1.50:631/ipp/print"
+  # Tip: configure and test connectivity directly in the Web UI (Configuration tab).
+  uri: ""
   # Display name shown in the footer (optional; auto-detected from printer if blank)
   name: ""
   # Document format sent to the printer:

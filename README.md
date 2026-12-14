@@ -109,12 +109,19 @@ Confirm the right URI with `scheduled-print check-printer --uri <URI>` — if it
 
 ---
 
-## Getting ICS Calendar Feed URLs
+## Connecting Private & Public Calendars
 
-- **Google Calendar:** Open Google Calendar on the web → Settings → select your calendar → scroll to **Integrate calendar** → copy **Secret address in iCal format** (`https://calendar.google.com/calendar/ical/.../basic.ics`).
+You can manage all calendar feeds directly inside the Web UI (**Configuration → Calendar Feeds**):
+
+- **Google Calendar (Personal — simplest, no Google Cloud setup):** Even if your calendar is completely private, open Google Calendar on the web → Settings → select your calendar → **Integrate calendar** → copy **Secret address in iCal format** (`https://calendar.google.com/calendar/ical/.../private-.../basic.ics`) and paste it as an **ICS / iCal URL** feed.
+- **Google Calendar (Full OAuth 2.0 Sign-In — required for Google Workspace or if you prefer login over secret URLs):**
+  1. In [Google Cloud Console](https://console.cloud.google.com/), create a free project and enable the **Google Calendar API**.
+  2. Under *Google Auth Platform → Audience*, choose **External** (stay in *Testing* mode — no verification required) and add your Gmail address as a **Test user**.
+  3. Create a **Web application** OAuth Client ID and add the exact **Authorized Redirect URI** shown in the Web UI (e.g. `http://<NAS_IP>:8080/api/auth/google/callback`).
+  4. Paste the Client ID & Client Secret in **Configuration → Private Google Calendar Sign-In**, click **Save Credentials & Connect Google Account**, sign in once, and click **Load My Google Calendars** to add your private calendars with 1 click. Refresh tokens are stored in `./output/google_tokens.json` and refreshed automatically every month.
+- **Private Authenticated ICS / CalDAV (Nextcloud, Synology Calendar, Fastmail, Radicale):** Add an **ICS / iCal URL** feed and expand **Private ICS Authentication** to provide HTTP Basic Auth credentials or a Bearer Token.
 - **Apple iCloud Calendar:** Open Calendar on iCloud.com or macOS → click the Share icon next to a calendar → turn on **Public Calendar** → copy the `webcal://...` link (`scheduled-print` converts `webcal://` to `https://` automatically).
 - **Outlook / Microsoft 365:** Settings → Calendar → Shared calendars → Publish a calendar → copy the **ICS** link.
-- **Nextcloud Calendar:** Calendar sidebar → three dots next to calendar → Share → Enable public link → copy link and append `?export`.
 - **Public Holidays:** Google provides free public `.ics` holiday feeds (example included commented out in `config.example.yaml`).
 
 ---

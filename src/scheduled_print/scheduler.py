@@ -143,9 +143,13 @@ def execute_monthly_print(
     extra_warnings: list[str] = []
 
     try:
-        ipp_client = IPPClient(config.printer)
-
+        ipp_client: IPPClient | None = None
         if not dry_run:
+            if not config.printer.is_configured:
+                raise ValueError(
+                    "No printer configured yet. Open Configuration to set your printer IPP URI."
+                )
+            ipp_client = IPPClient(config.printer)
             try:
                 info = ipp_client.get_printer_attributes()
                 if not printer_label:
@@ -234,6 +238,7 @@ def execute_monthly_print(
 
         payload = _prepare_print_payload(pdf_bytes, chosen_format, config.page.paper_size)
         job_name = f"{config.page.title} - {digest.target_month_name} {digest.target_year}"
+        assert ipp_client is not None
         result = ipp_client.print_job(
             document_bytes=payload,
             document_format=chosen_format,
