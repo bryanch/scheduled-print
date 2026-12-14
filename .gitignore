@@ -11,6 +11,7 @@ build/
 
 # Local config with private ICS URLs & credentials
 config.yaml
+config/
 .env
 
 # Generated previews & print archives

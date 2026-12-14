@@ -1,6 +1,9 @@
 services:
   scheduled-print:
-    build: .
+    # Pull the prebuilt multi-arch (amd64 + arm64) image published by GitHub Actions:
+    image: ghcr.io/bryanch/scheduled-print:latest
+    # Or uncomment below to build locally instead of pulling from GHCR:
+    # build: .
     container_name: scheduled-print
     restart: unless-stopped
     ports:
@@ -8,14 +11,16 @@ services:
     environment:
       - TZ=America/Los_Angeles
       - SCHEDULED_PRINT_CONFIG=/config/config.yaml
-      # Optional: keep private ICS URLs or printer credentials in a .env file
+      # Optional: keep private ICS URLs or credentials in a .env file
       # - PERSONAL_ICS_URL=${PERSONAL_ICS_URL}
       # - WORK_ICS_URL=${WORK_ICS_URL}
       # - PRINTER_URI=${PRINTER_URI}
+      # - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      # - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
     volumes:
-      # Mounted read-write so you can edit config.yaml from the Web UI (append :ro for read-only)
-      - ./config.yaml:/config/config.yaml
+      # Mount a config folder or file read-write so you can configure everything from the Web UI
+      - ./config:/config
       - ./output:/data/output
     # Bridge networking works for direct IPP over IP (e.g. ipp://192.168.1.50:631/ipp/print).
-    # If your printer is on a different subnet or uses mDNS (.local), you can enable host mode:
+    # If your printer is on a different subnet or uses mDNS (.local), enable host mode:
     # network_mode: host

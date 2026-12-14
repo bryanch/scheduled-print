@@ -28,69 +28,45 @@ Every printed US Letter (or A4) sheet fits cleanly onto **one single page**:
 
 ## Quick Start (NAS / Docker Compose)
 
-### 1. Copy and edit the configuration
+### 1. Start the container (prebuilt multi-arch image for amd64 & arm64)
 
 ```bash
-cp config.example.yaml config.yaml
-mkdir -p output
+mkdir -p config output
+docker compose pull
+docker compose up -d
 ```
 
-Edit `config.yaml` with:
-- Your `timezone` (e.g. `America/Los_Angeles`)
-- Your `printer.uri` (e.g. `ipp://192.168.1.50:631/ipp/print`)
-- Your calendar `.ics` / `webcal://` URLs under `calendars:`
+On first boot, `scheduled-print` automatically creates a starter `/config/config.yaml` (with no printer set yet). Open **`http://<NAS_IP>:8080`** in your browser and go to **Configuration** to:
+- Set and test your network printer's IPP URI
+- Pick your monthly schedule day, time, and timezone
+- Add your calendar feeds (or connect your private Google Calendar via OAuth 2.0)
 
-> **Keeping private calendar URLs out of `config.yaml`:** You can reference environment variables like `${PERSONAL_ICS_URL}` in `config.yaml`, put the secret URL in a `.env` file alongside `docker-compose.yml`, and uncomment the variable under `environment:` in `docker-compose.yml`.
+> **Building locally instead of pulling from GHCR?** Uncomment `build: .` in [docker-compose.yml](docker-compose.yml) and run `docker compose up -d --build`.
+>
+> **Keeping private calendar URLs out of `config.yaml`:** You can reference environment variables like `${PERSONAL_ICS_URL}` in `config/config.yaml`, put the secret URL in a `.env` file alongside `docker-compose.yml`, and uncomment the variable under `environment:` in `docker-compose.yml`.
 
-### 2. Build the container
-
-```bash
-docker compose build
-```
-
-### 3. Verify your printer and ink levels (no paper used)
+### 2. Optional CLI checks (no paper used)
 
 ```bash
-docker compose run --rm scheduled-print scheduled-print check-printer
-```
+# Probe an IP directly to check capabilities & ink levels
+docker compose exec scheduled-print scheduled-print check-printer --uri ipp://192.168.1.50:631/ipp/print
 
-You can also probe an IP directly before editing `config.yaml`:
-
-```bash
-docker compose run --rm scheduled-print scheduled-print check-printer --uri ipp://192.168.1.50:631/ipp/print
-```
-
-### 4. Verify your calendars and generate a preview PDF
-
-```bash
 # Inspect parsed events for last month & coming month
-docker compose run --rm scheduled-print scheduled-print check-calendars
+docker compose exec scheduled-print scheduled-print check-calendars
 
 # Render a preview PDF to ./output/preview.pdf (does not print)
-docker compose run --rm scheduled-print scheduled-print preview -o /data/output/preview.pdf
-
-# Or test immediately using the bundled sample calendar:
-docker compose run --rm scheduled-print scheduled-print preview --demo -o /data/output/demo.pdf
+docker compose exec scheduled-print scheduled-print preview --demo -o /data/output/preview.pdf
 ```
 
-Open `./output/preview.pdf` on your computer or phone to inspect the layout!
+### 3. Send a test print
 
-### 5. Send a live test print
+Either click **Print Now** in the Web UI (`http://<NAS_IP>:8080`), or run:
 
 ```bash
-docker compose run --rm scheduled-print scheduled-print run
+docker compose exec scheduled-print scheduled-print run
 ```
 
-### 6. Start the Web UI + monthly cron scheduler
-
-```bash
-docker compose up -d
-docker compose logs -f
-```
-
-Open **`http://<NAS_IP>:8080`** in your browser to view the dashboard, past job history, live page preview, printer/ink status, and configuration — or click **Print Now** / **Dry Run** anytime.
-
-By default, the container also runs the monthly cron scheduler in the background at **9:00 AM on the 1st of every month** (`cron: "0 9 1 * *"`). If you want the headless scheduler without the Web UI, override the command with `scheduled-print daemon`.
+By default, the container runs both the Web UI on port `8080` and the monthly cron scheduler in the background at **9:00 AM on the 1st of every month** (`cron: "0 9 1 * *"`). If you want the headless scheduler without the Web UI, override the command with `scheduled-print daemon`.
 
 ---
 

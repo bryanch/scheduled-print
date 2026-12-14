@@ -58,7 +58,7 @@ def test_exchange_refresh_list_and_fetch_google_events(tmp_path: Path) -> None:
                 json={
                     "items": [
                         {
-                            "id": "bryan@example.com",
+                            "id": "user@example.com",
                             "summary": "Personal",
                             "primary": True,
                             "backgroundColor": "#0095d9",
@@ -120,12 +120,12 @@ def test_exchange_refresh_list_and_fetch_google_events(tmp_path: Path) -> None:
         cals = list_google_calendars(cfg, http_client=http_client)
         assert len(cals) == 1
         assert cals[0].primary is True
-        assert cals[0].calendar_id == "bryan@example.com"
+        assert cals[0].calendar_id == "user@example.com"
 
         feed = CalendarFeedConfig(
             name="Private Google",
             type="google",
-            calendar_id="bryan@example.com",
+            calendar_id="user@example.com",
             color="#E6007E",
             highlight=True,
         )

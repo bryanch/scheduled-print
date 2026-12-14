@@ -42,6 +42,8 @@ RUN pip install --no-cache-dir ".[dev]" && pytest -v
 
 # Final lightweight runtime stage (default)
 FROM base AS runtime
+LABEL org.opencontainers.image.source="https://github.com/bryanch/scheduled-print" \
+      org.opencontainers.image.description="Monthly NAS cronjob & Web UI that prints a dynamic colorful calendar digest over IPP to keep printer nozzles healthy."
 EXPOSE 8080
 VOLUME ["/config", "/data/output"]
 CMD ["scheduled-print", "serve"]
