@@ -26,47 +26,98 @@ Every printed US Letter (or A4) sheet fits cleanly onto **one single page**:
 
 ---
 
-## Quick Start (NAS / Docker Compose)
+## Quick Start with the Prebuilt Docker Image
 
-### 1. Start the container (prebuilt multi-arch image for amd64 & arm64)
+Prebuilt multi-arch images (`linux/amd64` + `linux/arm64`) are published automatically to GitHub Container Registry:
+
+```text
+ghcr.io/bryanch/scheduled-print:latest
+```
+
+You don't even need to clone this repository on your NAS — choose **Docker Compose** (recommended for Synology Container Manager, Portainer, Dockge, TrueNAS, or Unraid) or **`docker run`**.
+
+### Option A: Docker Compose (Recommended)
+
+Create a `docker-compose.yml` on your NAS (or paste into Portainer / Synology Container Manager):
+
+```yaml
+services:
+  scheduled-print:
+    image: ghcr.io/bryanch/scheduled-print:latest
+    container_name: scheduled-print
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - TZ=America/Los_Angeles
+    volumes:
+      - ./config:/config
+      - ./output:/data/output
+```
+
+Then start it:
 
 ```bash
 mkdir -p config output
-docker compose pull
 docker compose up -d
 ```
 
-On first boot, `scheduled-print` automatically creates a starter `/config/config.yaml` (with no printer set yet). Open **`http://<NAS_IP>:8080`** in your browser and go to **Configuration** to:
-- Set and test your network printer's IPP URI
-- Pick your monthly schedule day, time, and timezone
-- Add your calendar feeds (or connect your private Google Calendar via OAuth 2.0)
-
-> **Building locally instead of pulling from GHCR?** Uncomment `build: .` in [docker-compose.yml](docker-compose.yml) and run `docker compose up -d --build`.
->
-> **Keeping private calendar URLs out of `config.yaml`:** You can reference environment variables like `${PERSONAL_ICS_URL}` in `config/config.yaml`, put the secret URL in a `.env` file alongside `docker-compose.yml`, and uncomment the variable under `environment:` in `docker-compose.yml`.
-
-### 2. Optional CLI checks (no paper used)
+### Option B: `docker run` One-Liner
 
 ```bash
-# Probe an IP directly to check capabilities & ink levels
-docker compose exec scheduled-print scheduled-print check-printer --uri ipp://192.168.1.50:631/ipp/print
+docker run -d \
+  --name scheduled-print \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -e TZ=America/Los_Angeles \
+  -v "$(pwd)/config:/config" \
+  -v "$(pwd)/output:/data/output" \
+  ghcr.io/bryanch/scheduled-print:latest
+```
+
+### First-Time Setup in the Web UI
+
+On first boot, the container automatically creates a starter `/config/config.yaml` (with no printer set yet). Open **`http://<NAS_IP>:8080`** in your browser and go to **Configuration** to:
+1. Enter your network printer's IPP URI and click **Test Printer Connection** to verify model, formats, and ink levels.
+2. Pick your monthly schedule day, time, and timezone.
+3. Add your calendar feeds (public/private ICS URLs or private Google Calendar via OAuth 2.0).
+4. Click **Save Configuration**, check **Live Preview**, and try a **Dry Run** or **Print Now**!
+
+### Volumes, Ports & Environment Variables
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| Port `8080` | `8080` | Web UI dashboard, live preview, job history, and REST API |
+| Volume `/config` | — | Persists `config.yaml` (auto-created on first boot; mount `:ro` if you want read-only config) |
+| Volume `/data/output` | — | Persists `history.db` (SQLite job history), archived monthly PDFs/HTMLs, and `google_tokens.json` |
+| `TZ` | `America/Los_Angeles` | IANA timezone for schedules and calendar event times |
+| `PRINTER_URI` | *(empty)* | Optional env override for printer IPP URI |
+| `CRON_SCHEDULE` | `0 9 1 * *` | Optional env override for 5-field cron schedule |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | *(empty)* | Optional env overrides for Google Calendar OAuth 2.0 |
+
+> **Updating to the latest image:** Run `docker compose pull && docker compose up -d` (your `config/` and `output/` volumes are preserved).
+>
+> **Building from source instead:** Clone the repo, uncomment `build: .` in [docker-compose.yml](docker-compose.yml), and run `docker compose up -d --build`.
+>
+> **Keeping secrets out of `config.yaml`:** Reference `${MY_VAR}` placeholders in `config/config.yaml` and pass them via a `.env` file or `environment:` in Docker Compose.
+
+### Optional CLI Commands Inside the Container
+
+```bash
+# Probe a printer IP directly to check capabilities & ink levels (no paper used)
+docker exec scheduled-print scheduled-print check-printer --uri ipp://192.168.1.50:631/ipp/print
 
 # Inspect parsed events for last month & coming month
-docker compose exec scheduled-print scheduled-print check-calendars
+docker exec scheduled-print scheduled-print check-calendars
 
-# Render a preview PDF to ./output/preview.pdf (does not print)
-docker compose exec scheduled-print scheduled-print preview --demo -o /data/output/preview.pdf
+# Render a demo preview PDF to ./output/demo.pdf (does not print)
+docker exec scheduled-print scheduled-print preview --demo -o /data/output/demo.pdf
+
+# Trigger a print from the command line
+docker exec scheduled-print scheduled-print run
 ```
 
-### 3. Send a test print
-
-Either click **Print Now** in the Web UI (`http://<NAS_IP>:8080`), or run:
-
-```bash
-docker compose exec scheduled-print scheduled-print run
-```
-
-By default, the container runs both the Web UI on port `8080` and the monthly cron scheduler in the background at **9:00 AM on the 1st of every month** (`cron: "0 9 1 * *"`). If you want the headless scheduler without the Web UI, override the command with `scheduled-print daemon`.
+By default, the container runs both the Web UI on port `8080` and the monthly cron scheduler in the background at **9:00 AM on the 1st of every month** (`cron: "0 9 1 * *"`). If you want the headless scheduler without the Web UI, override the container command with `scheduled-print daemon`.
 
 ---
 
